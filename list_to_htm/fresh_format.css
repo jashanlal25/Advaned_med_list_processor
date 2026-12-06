@@ -351,3 +351,18 @@ html[data-palette="sunset"] .glass-deck {
 }
 html[data-palette="sunset"] .company-head td { background: linear-gradient(90deg, #592440, #883e31); }
 html[data-palette="sunset"] .theme-toggle { border-bottom: 3px solid var(--heading); }
+
+/* Keep a long list on an opaque surface during mobile momentum scrolling. */
+@media (max-width: 720px), (pointer: coarse) {
+  html[data-glass-depth='3d'],
+  [data-glass-depth='3d'] body,
+  [data-glass-depth='3d'] .card,
+  [data-glass-depth='3d'] .scrollBoth {
+    background: var(--panel);
+  }
+  [data-glass-depth='3d'] .card {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  [data-glass-depth='3d'] .table-fixed { background-color: var(--panel); }
+}
