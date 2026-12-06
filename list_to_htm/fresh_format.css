@@ -272,3 +272,82 @@ button,.btn,.btn-wa,.theme-toggle,.swipe-hint{touch-action:manipulation}
   .btn-wa:active{filter:none}
 }
 @media(prefers-reduced-motion:reduce){.fresh-preview-actions button{transition:none}}
+
+/* Alternate palettes inherit the Fresh layout and use the existing day/night toggle. */
+html[data-palette="emerald"] { --palette-hue: 158; }
+html[data-palette="amethyst"] { --palette-hue: 275; }
+html[data-palette="rose"] { --palette-hue: 340; }
+html[data-palette][data-theme="light"] {
+  --panel: hsl(var(--palette-hue), 32%, 97%);
+  --chip: hsl(var(--palette-hue), 32%, 91%);
+  --text: hsl(var(--palette-hue), 32%, 13%);
+  --heading: hsl(var(--palette-hue), 55%, 27%);
+  --border: hsl(var(--palette-hue), 22%, 75%);
+}
+html[data-palette][data-theme="dark"] {
+  --panel: hsl(var(--palette-hue), 24%, 11%);
+  --chip: hsl(var(--palette-hue), 23%, 19%);
+  --text: hsl(var(--palette-hue), 28%, 96%);
+  --heading: hsl(var(--palette-hue), 55%, 82%);
+  --border: hsl(var(--palette-hue), 20%, 40%);
+}
+html[data-palette][data-theme] {
+  --accent: var(--heading); --muted: var(--heading);
+  --btn: var(--chip); --inputBg: var(--chip); --inputText: var(--text);
+  --company1: hsl(var(--palette-hue), 52%, 21%);
+  --company2: hsl(var(--palette-hue), 49%, 32%);
+  --thead: var(--company1); --theadText: white;
+  --themeButton: var(--company2); --themeButtonText: white;
+  --glass-field: var(--chip); --glass-surface: var(--panel);
+  --glass-row: var(--panel); --glass-alt: var(--chip); --glass-rate: var(--chip);
+  --glass-price: var(--heading); --glass-aqua: hsla(var(--palette-hue), 54%, 60%, .18);
+  --glass-iris: hsla(var(--palette-hue), 48%, 55%, .22);
+  --glass-cyan: hsl(var(--palette-hue), 40%, 65%);
+  --glass-violet: hsl(var(--palette-hue), 35%, 51%);
+}
+
+html[data-palette="sandstone"] {
+  --palette-hue: 36;
+}
+html[data-palette="sandstone"] .glass-deck {
+  background: repeating-linear-gradient(110deg, transparent 0 15px, #ffffff0a 15px 16px), linear-gradient(120deg, #392919, #77572a);
+}
+html[data-palette="sandstone"] .glass-deck-label h2,
+html[data-palette="sandstone"] .company-head td {
+  font-family: Georgia, serif; letter-spacing: .02em;
+}
+html[data-palette="sandstone"] .theme-toggle { border-radius: 5px; }
+
+html[data-palette="lagoon"] { --palette-hue: 188; }
+html[data-palette="lagoon"] .glass-deck {
+  background: repeating-radial-gradient(ellipse at 100% 140%, transparent 0 19px, #ffffff19 20px 22px), linear-gradient(110deg, #06394b, #146667);
+}
+html[data-palette="lagoon"] .theme-toggle { border-radius: 999px; }
+html[data-palette="lagoon"] .company-head td { background: linear-gradient(90deg, #08495a, #17665f); }
+
+html[data-palette="cherry blossom"] { --palette-hue: 324; }
+html[data-palette="cherry blossom"] .glass-deck {
+  background: radial-gradient(ellipse at 90% 110%, #aa6682, transparent 55%),
+              linear-gradient(120deg, #451d36, #753955);
+}
+html[data-palette="cherry blossom"] .glass-deck-label h2 { font-family: Georgia, serif; }
+html[data-palette="cherry blossom"] .theme-toggle { border-radius: 18px; }
+.fresh-footer-controls {
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px;
+}
+.fresh-footer-controls .theme-toggle {
+  min-height: 40px;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+html[data-palette="citrine"] { --palette-hue: 51; }
+html[data-palette="pistachio"] { --palette-hue: 95; }
+html[data-palette="indigo"] { --palette-hue: 246; }
+html[data-palette="ruby"] { --palette-hue: 355; }
+
+html[data-palette="sunset"] { --palette-hue: 16; }
+html[data-palette="sunset"] .glass-deck {
+  background: radial-gradient(circle at 82% 100%, #e88a4e 0 12%, transparent 12.5%), linear-gradient(120deg, #502343, #8d3d42 65%, #aa5732);
+}
+html[data-palette="sunset"] .company-head td { background: linear-gradient(90deg, #592440, #883e31); }
+html[data-palette="sunset"] .theme-toggle { border-bottom: 3px solid var(--heading); }

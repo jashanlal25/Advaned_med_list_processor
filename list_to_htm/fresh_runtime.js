@@ -1,5 +1,11 @@
 /* Fresh uses New Format's row data, order payload, WhatsApp message and PDF exporter.
    Keep search/quantities/theme available when the downloaded file is offline. */
+function setListZoomAllowed(allowed){
+  document.querySelector('meta[name="viewport"]').content = allowed
+    ? 'width=device-width,initial-scale=1,viewport-fit=cover'
+    : 'width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover';
+}
+
 var offerStorage = {
   getItem: function(key){ try { return localStorage.getItem(key); } catch(e){ return null; } },
   setItem: function(key, value){ try { localStorage.setItem(key, value); } catch(e){} },
@@ -82,15 +88,51 @@ var offerStorage = {
     recalc();
   });
   var themeButton = document.getElementById('themeBtn');
+  var resetButton = document.getElementById('resetBtn');
+  var palette = document.createElement('select');
+  palette.className = 'theme-toggle';
+  palette.setAttribute('aria-label', 'Color theme');
+  var names = ['Sapphire', 'Emerald', 'Amethyst', 'Rose', 'Sandstone', 'Lagoon', 'Cherry Blossom', 'Sunset', 'Citrine', 'Pistachio', 'Indigo', 'Ruby'];
+  names.forEach(function(name){ palette.add(new Option(name, name.toLowerCase())); });
+  themeButton.after(palette);
+
+  var footerControls = document.createElement('div');
+  footerControls.className = 'fresh-footer-controls';
+  var footerMode = themeButton.cloneNode(true);
+  var footerReset = resetButton.cloneNode(true);
+  footerMode.removeAttribute('id');
+  footerReset.removeAttribute('id');
+  var footerPalette = palette.cloneNode(true);
+  footerControls.append(footerMode, footerPalette, footerReset);
+  document.querySelector('.pub-footer').appendChild(footerControls);
+  footerReset.addEventListener('click', function(){ resetButton.click(); });
+
+  function applyPalette(value){
+    palette.value = value === 'graphite' ? 'cherry blossom' : value;
+    if (!palette.value) palette.value = 'sapphire';
+    footerPalette.value = palette.value;
+    if (palette.value === 'sapphire') delete document.documentElement.dataset.palette;
+    else document.documentElement.dataset.palette = palette.value;
+    offerStorage.setItem('fresh.palette', palette.value);
+  }
+  applyPalette(offerStorage.getItem('fresh.palette'));
+  [palette, footerPalette].forEach(function(control){
+    control.addEventListener('change', function(){ applyPalette(control.value); });
+  });
+
   function theme(value){
     document.documentElement.dataset.theme = value;
-    themeButton.textContent = value === 'light' ? '☀️ Light' : '🌙 Dark';
-    themeButton.setAttribute('aria-pressed', String(value === 'light'));
+    [themeButton, footerMode].forEach(function(button){
+      button.textContent = value === 'light' ? '☀️ Day' : '🌙 Night';
+      button.setAttribute('aria-pressed', String(value === 'light'));
+    });
     offerStorage.setItem('anas.theme', value);
   }
   theme(offerStorage.getItem('anas.theme') === 'dark' ? 'dark' : 'light');
-  themeButton.addEventListener('click', function(){
-    theme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light');
+  [themeButton, footerMode].forEach(function(button){
+    button.addEventListener('click', function(){
+      theme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light');
+    });
   });
   recalc();
 
@@ -130,6 +172,7 @@ var offerStorage = {
         var savedScrollX = window.scrollX, savedScrollY = window.scrollY;
         dialog.addEventListener('close', function(){
           window.freshPreviewOpen = false;
+          setListZoomAllowed(true);
           document.documentElement.style.overflow = savedOverflow;
           dialog.remove();
           button.focus({preventScroll:true});
@@ -137,6 +180,7 @@ var offerStorage = {
         });
         document.body.appendChild(dialog);
         if (typeof closeOrderPanel === 'function') closeOrderPanel();
+        setListZoomAllowed(false);
         dialog.showModal();
         window.freshPreviewOpen = true;
         document.documentElement.style.overflow = 'hidden';

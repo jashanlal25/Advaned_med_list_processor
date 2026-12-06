@@ -701,9 +701,20 @@ def generate_html_new_format(template_path, items_extended, list_no="000001",
             content = content.replace('https://medlist-new.vercel.app/order/pdf', pdf_url)
         # Native dialogs make elements inert, but document touch listeners still
         # see gestures. Keep the background order panel idle during preview.
-        modal_guard = "if (window.freshPreviewOpen) return;"
+        content = content.replace('initial-scale=1,maximum-scale=1,viewport-fit=cover',
+                                  'initial-scale=1,viewport-fit=cover', 1)
         content = content.replace('function openOrderPanel(){',
-                                  'function openOrderPanel(){' + modal_guard, 1)
+                                  'function openOrderPanel(){if (window.freshPreviewOpen) return; setListZoomAllowed(false);', 1)
+        content = content.replace('function closeOrderPanel(){',
+                                  'function closeOrderPanel(){setListZoomAllowed(!window.freshPreviewOpen);', 1)
+        # A second finger cancels a partially dragged panel and starts a native pinch.
+        content = content.replace('var t = e.touches[0];', """if (e.touches.length !== 1) {
+      swipeMode = null;
+      panelEl.style.transition = '';
+      panelEl.style.transform = _panelOpen ? 'translateX(0)' : 'translateX(100%)';
+      return;
+    }
+    var t = e.touches[0];""", 1)
         for event_name in ('touchstart', 'touchmove', 'touchend'):
             marker = "document.addEventListener('" + event_name + "', function("
             guard = "if (window.freshPreviewOpen) { swipeMode = null; return; }"
