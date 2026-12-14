@@ -1137,6 +1137,13 @@ def _generate_html_inner():
     output_format = request.form.get('output_format', 'old').lower()
     if output_format not in ('old', 'new', 'fresh', 'both'):
         output_format = 'old'
+    fresh_theme = request.form.get('fresh_theme', '').strip().lower()
+    allowed_fresh_themes = {
+        'sapphire', 'emerald', 'amethyst', 'rose', 'sandstone', 'lagoon',
+        'cherry blossom', 'sunset', 'citrine', 'pistachio', 'indigo', 'ruby'
+    }
+    if fresh_theme not in allowed_fresh_themes:
+        fresh_theme = ''
     sort_order = request.form.get('sort_order', 'alpha')
     if sort_order not in ('alpha', 'net_then_discount'):
         sort_order = 'alpha'
@@ -1215,7 +1222,8 @@ def _generate_html_inner():
             template_path_new, items_extended, list_no, list_date, title, whatsapp_number, message,
             logo_data_url=logo_data_url or '', sort_order=sort_order,
             fresh_format=output_format == 'fresh',
-            pdf_url=PDF_PUBLIC_ORIGIN + '/order/pdf' if output_format == 'fresh' else ''
+            pdf_url=PDF_PUBLIC_ORIGIN + '/order/pdf' if output_format == 'fresh' else '',
+            default_theme=fresh_theme if output_format == 'fresh' else ''
         )
         if err_new:
             return jsonify({'error': err_new}), 500
