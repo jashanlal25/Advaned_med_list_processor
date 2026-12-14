@@ -850,6 +850,28 @@
                 </div>
             </div>
 
+            <div class="form-group" id="freshThemeSection" style="display:none;">
+                <label for="fresh_theme">Fresh Format Starting Theme</label>
+                <select id="fresh_theme" name="fresh_theme" style="width:100%;">
+                    <option value="">Default theme (Sapphire)</option>
+                    <option value="sapphire">Sapphire</option>
+                    <option value="emerald">Emerald</option>
+                    <option value="amethyst">Amethyst</option>
+                    <option value="rose">Rose</option>
+                    <option value="sandstone">Sandstone</option>
+                    <option value="lagoon">Lagoon</option>
+                    <option value="cherry blossom">Cherry Blossom</option>
+                    <option value="sunset">Sunset</option>
+                    <option value="citrine">Citrine</option>
+                    <option value="pistachio">Pistachio</option>
+                    <option value="indigo">Indigo</option>
+                    <option value="ruby">Ruby</option>
+                </select>
+                <div style="margin-top:6px;font-size:12px;color:var(--text-secondary);">
+                    Optional. Customers can still change the theme after opening the list.
+                </div>
+            </div>
+
             <!-- Upload Section -->
             <div class="form-group" id="uploadSection">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
@@ -1088,6 +1110,8 @@
             document.getElementById('btnFmtNew').classList.toggle('active', fmt === 'new');
             document.getElementById('btnFmtFresh').classList.toggle('active', fmt === 'fresh');
             document.getElementById('btnFmtBoth').classList.toggle('active', fmt === 'both');
+            const themeSection = document.getElementById('freshThemeSection');
+            if (themeSection) themeSection.style.display = fmt === 'fresh' ? 'block' : 'none';
             updateFilenamePreview();
         }
 
@@ -1635,6 +1659,10 @@
             formData.append('whatsapp_number', whatsappInput.value);
             formData.append('list_type', document.getElementById('list_type').value);
             formData.append('output_format', document.getElementById('output_format').value);
+            const freshTheme = document.getElementById('fresh_theme');
+            if (document.getElementById('output_format').value === 'fresh' && freshTheme && freshTheme.value) {
+                formData.append('fresh_theme', freshTheme.value);
+            }
             formData.append('message', document.getElementById('message').value);
             formData.append('sort_order', currentPreviewSort);
 
