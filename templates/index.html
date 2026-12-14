@@ -1174,6 +1174,65 @@
         }
         const standaloneMode = isStandalonePWA();
 
+        // Detect the supplier name from visible document content only.
+        // DOMParser parses uploaded HTML as inert markup; no uploaded scripts run.
+        function extractVendorNameFromText(text, isHtml) {
+            const vendorTerms = ['medicos', 'impex', 'pharma', 'pharmacy', 'dealer', 'medical', 'chemist', 'traders', 'distributor', 'distributors'];
+            const clean = value => String(value || '').replace(/\\s+/g, ' ').trim();
+            const looksLikeVendor = value => {
+                const candidate = clean(value);
+                const lower = candidate.toLowerCase();
+                if (!candidate || candidate.length < 4 || candidate.length > 100) return false;
+                if (/^(offer|price|stock|medicine|item|customer|list|developed|designed)\\b/i.test(candidate)) return false;
+                if (/\\b(developed|designed)\\s+by\\b|\\boffer\\s+list\\b|\\blist\\s*(no|date)\\b/i.test(candidate)) return false;
+                return vendorTerms.some(term => lower.includes(term));
+            };
+
+            if (isHtml) {
+                const doc = new DOMParser().parseFromString(text, 'text/html');
+                const headings = Array.from(doc.querySelectorAll('h1,h2,h3')).slice(0, 30);
+                for (const node of headings) {
+                    const candidate = clean(node.textContent);
+                    if (looksLikeVendor(candidate)) return candidate;
+                }
+                const earlyElements = Array.from(doc.querySelectorAll('td,th,p,div,center,strong,b')).slice(0, 60);
+                for (const node of earlyElements) {
+                    const candidate = clean(node.textContent);
+                    if (looksLikeVendor(candidate)) return candidate;
+                }
+                const title = clean(doc.querySelector('title')?.textContent);
+                if (looksLikeVendor(title)) return title;
+                return '';
+            }
+
+            const lines = String(text || '').split(/\\r?\\n/).slice(0, 10);
+            for (const line of lines) {
+                const candidate = clean(line.replace(/^#+\\s*/, ''));
+                if (looksLikeVendor(candidate)) return candidate;
+                const labelMatch = candidate.match(/^(?:vendor|supplier|company|shop)\\s*:\\s*(.+)$/i);
+                if (labelMatch && clean(labelMatch[1])) return clean(labelMatch[1]);
+            }
+            return '';
+        }
+
+        function detectBatchVendor(record, target) {
+            if (!record || !record.blob || !target) return;
+            const ext = String(record.ext || '').toLowerCase();
+            if (!['.htm', '.html', '.txt', '.text'].includes(ext)) {
+                target.textContent = 'Vendor not detected';
+                return;
+            }
+            const isHtml = ext === '.htm' || ext === '.html';
+            record.blob.text().then(function (text) {
+                if (!target.isConnected) return;
+                const vendor = extractVendorNameFromText(text, isHtml);
+                target.textContent = vendor ? 'Vendor: ' + vendor : 'Vendor not detected';
+                target.style.color = vendor ? '#198754' : 'var(--text-secondary)';
+            }).catch(function () {
+                if (target.isConnected) target.textContent = 'Vendor not detected';
+            });
+        }
+
         function renderBatch(records) {
             if (!standaloneMode) return;
             batchItems.innerHTML = '';
@@ -1183,8 +1242,16 @@
                 const icon = document.createElement('span');
                 icon.textContent = rec.source === 'shared' ? '📱' : '📄';
                 const name = document.createElement('span');
+                const fileInfo = document.createElement('div');
+                fileInfo.style.cssText = 'flex:1; min-width:0; display:flex; flex-direction:column; gap:3px;';
                 name.textContent = rec.filename;
-                name.style.cssText = 'flex:1; min-width:0; overflow-wrap:anywhere; color:var(--text-primary); font-size:0.92em;';
+                name.style.cssText = 'overflow-wrap:anywhere; color:var(--text-primary); font-size:0.92em;';
+                const vendor = document.createElement('span');
+                vendor.textContent = 'Detecting vendor…';
+                vendor.style.cssText = 'font-size:0.78em; color:var(--text-secondary); overflow-wrap:anywhere;';
+                fileInfo.appendChild(name);
+                fileInfo.appendChild(vendor);
+                detectBatchVendor(rec, vendor);
                 const size = document.createElement('span');
                 size.textContent = SharedStore.fmtSize(rec.size);
                 size.style.cssText = 'color:var(--text-secondary); font-size:0.8em; white-space:nowrap;';
@@ -1199,7 +1266,7 @@
                 rem.title = 'Remove file';
                 rem.style.cssText = 'padding:6px 10px; background:#ef4444; color:#fff; border:none; border-radius:6px; font-size:12px; cursor:pointer; min-height:32px;';
                 rem.onclick = function () { removeBatchFile(rec.id); };
-                row.appendChild(icon); row.appendChild(name); row.appendChild(size);
+                row.appendChild(icon); row.appendChild(fileInfo); row.appendChild(size);
                 row.appendChild(proc); row.appendChild(rem);
                 batchItems.appendChild(row);
             });
