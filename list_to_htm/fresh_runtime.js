@@ -89,6 +89,8 @@ var offerStorage = {
   });
   var themeButton = document.getElementById('themeBtn');
   var resetButton = document.getElementById('resetBtn');
+  var paletteStorageKey = document.documentElement.dataset.offerId
+    ? 'fresh.palette:' + document.documentElement.dataset.offerId : 'fresh.palette';
   var palette = document.createElement('select');
   palette.className = 'theme-toggle';
   palette.setAttribute('aria-label', 'Color theme');
@@ -113,9 +115,9 @@ var offerStorage = {
     footerPalette.value = palette.value;
     if (palette.value === 'sapphire') delete document.documentElement.dataset.palette;
     else document.documentElement.dataset.palette = palette.value;
-    offerStorage.setItem('fresh.palette', palette.value);
+    offerStorage.setItem(paletteStorageKey, palette.value);
   }
-  applyPalette(offerStorage.getItem('fresh.palette'));
+  applyPalette(offerStorage.getItem(paletteStorageKey) || document.documentElement.dataset.defaultPalette || 'sapphire');
   [palette, footerPalette].forEach(function(control){
     control.addEventListener('change', function(){ applyPalette(control.value); });
   });
