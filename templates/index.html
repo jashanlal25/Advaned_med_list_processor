@@ -1225,9 +1225,9 @@
                 const lines = String(text || '').split(/\r?\n/).slice(0, 10);
                 for (const line of lines) {
                     const candidate = clean(line.replace(/^#+\s*/, ''));
-                    if (looksLikeVendor(candidate)) return candidate;
                     const labelMatch = candidate.match(/^(?:vendor|supplier|company|shop)\s*:\s*(.+)$/i);
                     if (labelMatch && clean(labelMatch[1])) return clean(labelMatch[1]);
+                    if (looksLikeVendor(candidate)) return candidate;
                 }
             }
 
