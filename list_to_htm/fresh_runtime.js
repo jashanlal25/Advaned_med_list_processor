@@ -94,7 +94,7 @@ var offerStorage = {
   var palette = document.createElement('select');
   palette.className = 'theme-toggle';
   palette.setAttribute('aria-label', 'Color theme');
-  var names = ['Sapphire', 'Emerald', 'Amethyst', 'Rose', 'Sandstone', 'Lagoon', 'Cherry Blossom', 'Sunset', 'Citrine', 'Pistachio', 'Indigo', 'Ruby', 'Graphite', 'Grey'];
+  var names = ['Sapphire', 'Emerald', 'Amethyst', 'Rose', 'Sandstone', 'Lagoon', 'Cherry Blossom', 'Sunset', 'Citrine', 'Pistachio', 'Indigo', 'Ruby', 'Graphite', 'Grey', 'Black'];
   names.forEach(function(name){ palette.add(new Option(name, name.toLowerCase())); });
   themeButton.after(palette);
 
