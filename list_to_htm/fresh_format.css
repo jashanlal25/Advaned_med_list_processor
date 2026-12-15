@@ -368,3 +368,15 @@ html[data-palette="sunset"] .theme-toggle { border-bottom: 3px solid var(--headi
   }
   [data-glass-depth='3d'] .table-fixed { background-color: var(--panel); }
 }
+
+/* Black palette: true neutral black rather than graphite or grey. */
+html[data-palette="black"][data-theme="light"] {
+  --panel:#f4f4f5; --chip:#e4e4e7; --text:#09090b; --heading:#000000;
+  --border:#a1a1aa; --company1:#09090b; --company2:#27272a;
+  --themeButton:#09090b; --themeButtonText:#ffffff;
+}
+html[data-palette="black"][data-theme="dark"] {
+  --panel:#09090b; --chip:#18181b; --text:#fafafa; --heading:#ffffff;
+  --border:#52525b; --company1:#000000; --company2:#18181b;
+  --themeButton:#f4f4f5; --themeButtonText:#09090b;
+}
