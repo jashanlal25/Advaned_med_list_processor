@@ -277,33 +277,36 @@ button,.btn,.btn-wa,.theme-toggle,.swipe-hint{touch-action:manipulation}
 html[data-palette="emerald"] { --palette-hue: 158; }
 html[data-palette="amethyst"] { --palette-hue: 275; }
 html[data-palette="rose"] { --palette-hue: 340; }
+html[data-palette="graphite"] { --palette-hue: 220; --palette-sat: 8%; --palette-dark-sat: 12%; --palette-company-sat: 10%; --palette-glass-sat: 12%; }
+html[data-palette="grey"] { --palette-hue: 0; --palette-sat: 0%; --palette-dark-sat: 0%; --palette-company-sat: 0%; --palette-glass-sat: 0%; }
+html[data-palette="black"] { --palette-hue: 0; --palette-sat: 0%; --palette-dark-sat: 0%; --palette-company-sat: 0%; --palette-glass-sat: 0%; }
 html[data-palette][data-theme="light"] {
-  --panel: hsl(var(--palette-hue), 32%, 97%);
-  --chip: hsl(var(--palette-hue), 32%, 91%);
-  --text: hsl(var(--palette-hue), 32%, 13%);
-  --heading: hsl(var(--palette-hue), 55%, 27%);
-  --border: hsl(var(--palette-hue), 22%, 75%);
+  --panel: hsl(var(--palette-hue), var(--palette-sat, 32%), 97%);
+  --chip: hsl(var(--palette-hue), var(--palette-sat, 32%), 91%);
+  --text: hsl(var(--palette-hue), var(--palette-sat, 32%), 13%);
+  --heading: hsl(var(--palette-hue), var(--palette-sat, 55%), 27%);
+  --border: hsl(var(--palette-hue), var(--palette-sat, 22%), 75%);
 }
 html[data-palette][data-theme="dark"] {
-  --panel: hsl(var(--palette-hue), 24%, 11%);
-  --chip: hsl(var(--palette-hue), 23%, 19%);
-  --text: hsl(var(--palette-hue), 28%, 96%);
-  --heading: hsl(var(--palette-hue), 55%, 82%);
-  --border: hsl(var(--palette-hue), 20%, 40%);
+  --panel: hsl(var(--palette-hue), var(--palette-dark-sat, 24%), 11%);
+  --chip: hsl(var(--palette-hue), var(--palette-dark-sat, 23%), 19%);
+  --text: hsl(var(--palette-hue), var(--palette-dark-sat, 28%), 96%);
+  --heading: hsl(var(--palette-hue), var(--palette-dark-sat, 55%), 82%);
+  --border: hsl(var(--palette-hue), var(--palette-dark-sat, 20%), 40%);
 }
 html[data-palette][data-theme] {
   --accent: var(--heading); --muted: var(--heading);
   --btn: var(--chip); --inputBg: var(--chip); --inputText: var(--text);
-  --company1: hsl(var(--palette-hue), 52%, 21%);
-  --company2: hsl(var(--palette-hue), 49%, 32%);
+  --company1: hsl(var(--palette-hue), var(--palette-company-sat, 52%), 21%);
+  --company2: hsl(var(--palette-hue), var(--palette-company-sat, 49%), 32%);
   --thead: var(--company1); --theadText: white;
   --themeButton: var(--company2); --themeButtonText: white;
   --glass-field: var(--chip); --glass-surface: var(--panel);
   --glass-row: var(--panel); --glass-alt: var(--chip); --glass-rate: var(--chip);
-  --glass-price: var(--heading); --glass-aqua: hsla(var(--palette-hue), 54%, 60%, .18);
-  --glass-iris: hsla(var(--palette-hue), 48%, 55%, .22);
-  --glass-cyan: hsl(var(--palette-hue), 40%, 65%);
-  --glass-violet: hsl(var(--palette-hue), 35%, 51%);
+  --glass-price: var(--heading); --glass-aqua: hsla(var(--palette-hue), var(--palette-glass-sat, 54%), 60%, .18);
+  --glass-iris: hsla(var(--palette-hue), var(--palette-glass-sat, 48%), 55%, .22);
+  --glass-cyan: hsl(var(--palette-hue), var(--palette-glass-sat, 40%), 65%);
+  --glass-violet: hsl(var(--palette-hue), var(--palette-glass-sat, 35%), 51%);
 }
 
 html[data-palette="sandstone"] {
@@ -366,3 +369,27 @@ html[data-palette="sunset"] .theme-toggle { border-bottom: 3px solid var(--headi
   }
   [data-glass-depth='3d'] .table-fixed { background-color: var(--panel); }
 }
+
+/* Neutral palettes use the same shared light/dark system as the colour themes. */
+html[data-palette="graphite"] .glass-deck {
+  background: repeating-linear-gradient(125deg, transparent 0 13px, #ffffff12 13px 14px),
+              linear-gradient(120deg, #202936, #596575 58%, #8995a5);
+}
+html[data-palette="graphite"] .glass-deck-label h2,
+html[data-palette="graphite"] .company-head td { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .015em; }
+html[data-palette="graphite"] :is(.card, .glass-deck, .theme-toggle, .btn) { border-radius: 7px; }
+
+html[data-palette="grey"] .glass-deck {
+  background: repeating-linear-gradient(135deg, transparent 0 16px, #ffffff12 16px 17px),
+              linear-gradient(120deg, #52525b, #85858d 58%, #d4d4d8);
+}
+html[data-palette="grey"] .glass-deck-label h2 { letter-spacing: .04em; }
+html[data-palette="grey"] :is(.card, .glass-deck) { border-radius: 10px; }
+
+html[data-palette="black"] .glass-deck {
+  background: repeating-linear-gradient(135deg, transparent 0 12px, #ffffff10 12px 13px),
+              linear-gradient(120deg, #000000, #18181b 58%, #3f3f46);
+}
+html[data-palette="black"] .glass-deck-label h2,
+html[data-palette="black"] .company-head td { color: #fff; }
+html[data-palette="black"] :is(.card, .glass-deck, .theme-toggle, .btn) { border-radius: 4px; }

@@ -89,10 +89,12 @@ var offerStorage = {
   });
   var themeButton = document.getElementById('themeBtn');
   var resetButton = document.getElementById('resetBtn');
+  var paletteStorageKey = document.documentElement.dataset.offerId
+    ? 'fresh.palette:' + document.documentElement.dataset.offerId : 'fresh.palette';
   var palette = document.createElement('select');
   palette.className = 'theme-toggle';
   palette.setAttribute('aria-label', 'Color theme');
-  var names = ['Sapphire', 'Emerald', 'Amethyst', 'Rose', 'Sandstone', 'Lagoon', 'Cherry Blossom', 'Sunset', 'Citrine', 'Pistachio', 'Indigo', 'Ruby'];
+  var names = ['Sapphire', 'Emerald', 'Amethyst', 'Rose', 'Sandstone', 'Lagoon', 'Cherry Blossom', 'Sunset', 'Citrine', 'Pistachio', 'Indigo', 'Ruby', 'Graphite', 'Grey', 'Black'];
   names.forEach(function(name){ palette.add(new Option(name, name.toLowerCase())); });
   themeButton.after(palette);
 
@@ -108,14 +110,14 @@ var offerStorage = {
   footerReset.addEventListener('click', function(){ resetButton.click(); });
 
   function applyPalette(value){
-    palette.value = value === 'graphite' ? 'cherry blossom' : value;
+    palette.value = value;
     if (!palette.value) palette.value = 'sapphire';
     footerPalette.value = palette.value;
     if (palette.value === 'sapphire') delete document.documentElement.dataset.palette;
     else document.documentElement.dataset.palette = palette.value;
-    offerStorage.setItem('fresh.palette', palette.value);
+    offerStorage.setItem(paletteStorageKey, palette.value);
   }
-  applyPalette(offerStorage.getItem('fresh.palette'));
+  applyPalette(offerStorage.getItem(paletteStorageKey) || document.documentElement.dataset.defaultPalette || 'sapphire');
   [palette, footerPalette].forEach(function(control){
     control.addEventListener('change', function(){ applyPalette(control.value); });
   });

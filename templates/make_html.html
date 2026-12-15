@@ -13,6 +13,17 @@
     <link rel="apple-touch-icon" href="{{ url_for('static', filename='icon-192.png') }}">
     <title>Make HTML File</title>
     <style>
+        .fresh-theme-toggle{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:9px 13px;border:1px solid var(--border-color,#d6dbe5);border-radius:9px;background:var(--input-bg,#f7f9ff);color:var(--text-color,inherit);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+        .fresh-theme-toggle:hover{border-color:var(--primary-color,#4776d0)}
+        .fresh-theme-grid[hidden]{display:none!important}
+        .fresh-theme-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:9px}
+        .fresh-theme-choice{display:flex;align-items:center;gap:8px;min-width:0;padding:9px 10px;border:1px solid var(--border-color,#d6dbe5);border-radius:9px;background:var(--card-bg,#fff);color:var(--text-color,inherit);font:inherit;font-size:12px;text-align:left;cursor:pointer;transition:border-color .15s,box-shadow .15s,background .15s}
+        .fresh-theme-choice:hover{border-color:var(--primary-color,#4776d0)}
+        .fresh-theme-choice.is-selected{border:2px solid var(--primary-color,#4776d0);padding:8px 9px;box-shadow:0 0 0 2px rgba(71,118,208,.12);background:var(--input-bg,#f7f9ff)}
+        .fresh-theme-swatch{display:inline-block;flex:0 0 25px;width:25px;height:25px;border-radius:7px;border:1px solid rgba(0,0,0,.12)}
+        .fresh-theme-choice small{display:block;color:var(--text-secondary);font-size:10px;line-height:1.2;margin-left:-2px}
+        @media(max-width:520px){.fresh-theme-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.fresh-theme-choice{padding:8px 7px;font-size:11px}.fresh-theme-choice.is-selected{padding:7px 6px}}
+
         * {
             margin: 0;
             padding: 0;
@@ -850,6 +861,64 @@
                 </div>
             </div>
 
+            <div class="form-group" id="freshThemeSection" style="display:none;">
+                <label>Fresh Format Starting Theme</label>
+                <input type="hidden" id="fresh_theme" name="fresh_theme" value="">
+                <button type="button" class="fresh-theme-toggle" id="freshThemeToggle" aria-expanded="false" aria-controls="freshThemeGrid" onclick="toggleFreshThemeChoices()">Choose starting theme · Default</button>
+                <div class="fresh-theme-grid" id="freshThemeGrid" hidden>
+                    <button type="button" class="fresh-theme-choice is-selected" data-theme-value="" onclick="selectFreshTheme(this)">
+                        <span class="fresh-theme-swatch" style="background:linear-gradient(135deg,#173B85,#4ea3ff);"></span>
+                        <span>Sapphire</span>
+                        <small>Default theme</small>
+                    </button>
+                    <button type="button" class="fresh-theme-choice" data-theme-value="emerald" onclick="selectFreshTheme(this)">
+                        <span class="fresh-theme-swatch" style="background:linear-gradient(135deg,#065f46,#34d399);"></span><span>Emerald</span>
+                    </button>
+                    <button type="button" class="fresh-theme-choice" data-theme-value="amethyst" onclick="selectFreshTheme(this)">
+                        <span class="fresh-theme-swatch" style="background:linear-gradient(135deg,#581c87,#c084fc);"></span><span>Amethyst</span>
+                    </button>
+                    <button type="button" class="fresh-theme-choice" data-theme-value="rose" onclick="selectFreshTheme(this)">
+                        <span class="fresh-theme-swatch" style="background:linear-gradient(135deg,#9f1239,#fb7185);"></span><span>Rose</span>
+                    </button>
+                    <button type="button" class="fresh-theme-choice" data-theme-value="sandstone" onclick="selectFreshTheme(this)">
+                        <span class="fresh-theme-swatch" style="background:linear-gradient(135deg,#a16207,#fcd9a3);"></span><span>Sandstone</span>
+                    </button>
+                    <button type="button" class="fresh-theme-choice" data-theme-value="lagoon" onclick="selectFreshTheme(this)">
+                        <span class="fresh-theme-swatch" style="background:linear-gradient(135deg,#0e7490,#5eead4);"></span><span>Lagoon</span>
+                    </button>
+                    <button type="button" class="fresh-theme-choice" data-theme-value="cherry blossom" onclick="selectFreshTheme(this)">
+                        <span class="fresh-theme-swatch" style="background:linear-gradient(135deg,#9d174d,#f9a8d4);"></span><span>Cherry Blossom</span>
+                    </button>
+                    <button type="button" class="fresh-theme-choice" data-theme-value="sunset" onclick="selectFreshTheme(this)">
+                        <span class="fresh-theme-swatch" style="background:linear-gradient(135deg,#9a3412,#fdba74);"></span><span>Sunset</span>
+                    </button>
+                    <button type="button" class="fresh-theme-choice" data-theme-value="citrine" onclick="selectFreshTheme(this)">
+                        <span class="fresh-theme-swatch" style="background:linear-gradient(135deg,#a16207,#fde047);"></span><span>Citrine</span>
+                    </button>
+                    <button type="button" class="fresh-theme-choice" data-theme-value="pistachio" onclick="selectFreshTheme(this)">
+                        <span class="fresh-theme-swatch" style="background:linear-gradient(135deg,#3f6212,#bef264);"></span><span>Pistachio</span>
+                    </button>
+                    <button type="button" class="fresh-theme-choice" data-theme-value="indigo" onclick="selectFreshTheme(this)">
+                        <span class="fresh-theme-swatch" style="background:linear-gradient(135deg,#312e81,#818cf8);"></span><span>Indigo</span>
+                    </button>
+                    <button type="button" class="fresh-theme-choice" data-theme-value="ruby" onclick="selectFreshTheme(this)">
+                        <span class="fresh-theme-swatch" style="background:linear-gradient(135deg,#881337,#fb7185);"></span><span>Ruby</span>
+                    </button>
+                    <button type="button" class="fresh-theme-choice" data-theme-value="black" onclick="selectFreshTheme(this)">
+                        <span class="fresh-theme-swatch" style="background:linear-gradient(135deg,#000000,#555555);"></span><span>Black</span>
+                    </button>
+                    <button type="button" class="fresh-theme-choice" data-theme-value="graphite" onclick="selectFreshTheme(this)">
+                        <span class="fresh-theme-swatch" style="background:linear-gradient(135deg,#202936,#8995a5);"></span><span>Graphite</span>
+                    </button>
+                    <button type="button" class="fresh-theme-choice" data-theme-value="grey" onclick="selectFreshTheme(this)">
+                        <span class="fresh-theme-swatch" style="background:linear-gradient(135deg,#52525b,#d4d4d8);"></span><span>Grey</span>
+                    </button>
+                </div>
+                <div style="margin-top:8px;font-size:12px;color:var(--text-secondary);">
+                    Customers can still change the theme after opening the list.
+                </div>
+            </div>
+
             <!-- Upload Section -->
             <div class="form-group" id="uploadSection">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
@@ -1082,12 +1151,45 @@
             updateFilenamePreview();
         }
 
+        function toggleFreshThemeChoices() {
+            const grid = document.getElementById('freshThemeGrid');
+            const toggle = document.getElementById('freshThemeToggle');
+            if (!grid || !toggle) return;
+            const opening = grid.hidden;
+            grid.hidden = !opening;
+            toggle.setAttribute('aria-expanded', opening ? 'true' : 'false');
+            toggle.textContent = (opening ? 'Hide theme options' : 'Choose starting theme') +
+                ' · ' + (toggle.dataset.selectedLabel || 'Default');
+        }
+
+        function selectFreshTheme(button) {
+            const value = button.dataset.themeValue || '';
+            const label = button.querySelector('span:last-of-type')?.textContent?.trim() ||
+                (value ? value.replace(/\\b\\w/g, c => c.toUpperCase()) : 'Default');
+            document.getElementById('fresh_theme').value = value;
+            document.querySelectorAll('.fresh-theme-choice').forEach(function(choice) {
+                const selected = choice === button;
+                choice.classList.toggle('is-selected', selected);
+                choice.setAttribute('aria-pressed', selected ? 'true' : 'false');
+            });
+            const grid = document.getElementById('freshThemeGrid');
+            const toggle = document.getElementById('freshThemeToggle');
+            if (grid) grid.hidden = true;
+            if (toggle) {
+                toggle.dataset.selectedLabel = label;
+                toggle.setAttribute('aria-expanded', 'false');
+                toggle.textContent = 'Choose starting theme · ' + label;
+            }
+        }
+
         function selectOutputFormat(fmt) {
             document.getElementById('output_format').value = fmt;
             document.getElementById('btnFmtOld').classList.toggle('active', fmt === 'old');
             document.getElementById('btnFmtNew').classList.toggle('active', fmt === 'new');
             document.getElementById('btnFmtFresh').classList.toggle('active', fmt === 'fresh');
             document.getElementById('btnFmtBoth').classList.toggle('active', fmt === 'both');
+            const themeSection = document.getElementById('freshThemeSection');
+            if (themeSection) themeSection.style.display = fmt === 'fresh' ? 'block' : 'none';
             updateFilenamePreview();
         }
 
@@ -1635,6 +1737,10 @@
             formData.append('whatsapp_number', whatsappInput.value);
             formData.append('list_type', document.getElementById('list_type').value);
             formData.append('output_format', document.getElementById('output_format').value);
+            const freshTheme = document.getElementById('fresh_theme');
+            if (document.getElementById('output_format').value === 'fresh' && freshTheme && freshTheme.value) {
+                formData.append('fresh_theme', freshTheme.value);
+            }
             formData.append('message', document.getElementById('message').value);
             formData.append('sort_order', currentPreviewSort);
 

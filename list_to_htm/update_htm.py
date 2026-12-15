@@ -566,7 +566,7 @@ def _new_format_rate_sort_key(item):
 
 def generate_html_new_format(template_path, items_extended, list_no="000001",
                              list_date=None, title="ANAS SYSTEM", whatsapp_number="923337068868",
-                             message="", logo_data_url="", sort_order="alpha", fresh_format=False, pdf_url=""):
+                             message="", logo_data_url="", sort_order="alpha", fresh_format=False, pdf_url="", default_theme=""):
     """Generate a new-format HTML offer list.
 
     items_extended: list of dicts with keys name, value, code, tp, bonus, tax.
@@ -724,6 +724,13 @@ def generate_html_new_format(template_path, items_extended, list_no="000001",
 
         content = content.replace('<html lang="en"',
                                   '<html data-theme-pack="sapphire" data-glass-depth="3d" lang="en"', 1)
+        if default_theme:
+            # Scope saved palette preferences to this generated list.
+            content = content.replace(
+                '<html data-theme-pack="sapphire" data-glass-depth="3d" lang="en"',
+                f'<html data-theme-pack="sapphire" data-glass-depth="3d" data-default-palette="{default_theme}" data-offer-id="{list_no}" lang="en"',
+                1
+            )
         content = content.replace('</head>', '<style>' + css + '</style></head>', 1)
         content = content.replace('<div class="card">',
             '<div class="card"><div class="offline-blessing" lang="ar" dir="rtl">'
