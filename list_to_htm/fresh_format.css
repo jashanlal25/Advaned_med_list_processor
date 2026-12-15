@@ -277,19 +277,21 @@ button,.btn,.btn-wa,.theme-toggle,.swipe-hint{touch-action:manipulation}
 html[data-palette="emerald"] { --palette-hue: 158; }
 html[data-palette="amethyst"] { --palette-hue: 275; }
 html[data-palette="rose"] { --palette-hue: 340; }
+html[data-palette="graphite"] { --palette-hue: 220; --palette-sat: 8%; --palette-dark-sat: 12%; }
+html[data-palette="grey"] { --palette-hue: 0; --palette-sat: 0%; --palette-dark-sat: 0%; }
 html[data-palette][data-theme="light"] {
-  --panel: hsl(var(--palette-hue), 32%, 97%);
-  --chip: hsl(var(--palette-hue), 32%, 91%);
-  --text: hsl(var(--palette-hue), 32%, 13%);
-  --heading: hsl(var(--palette-hue), 55%, 27%);
-  --border: hsl(var(--palette-hue), 22%, 75%);
+  --panel: hsl(var(--palette-hue), var(--palette-sat, 32%), 97%);
+  --chip: hsl(var(--palette-hue), var(--palette-sat, 32%), 91%);
+  --text: hsl(var(--palette-hue), var(--palette-sat, 32%), 13%);
+  --heading: hsl(var(--palette-hue), var(--palette-sat, 55%), 27%);
+  --border: hsl(var(--palette-hue), var(--palette-sat, 22%), 75%);
 }
 html[data-palette][data-theme="dark"] {
-  --panel: hsl(var(--palette-hue), 24%, 11%);
-  --chip: hsl(var(--palette-hue), 23%, 19%);
-  --text: hsl(var(--palette-hue), 28%, 96%);
-  --heading: hsl(var(--palette-hue), 55%, 82%);
-  --border: hsl(var(--palette-hue), 20%, 40%);
+  --panel: hsl(var(--palette-hue), var(--palette-dark-sat, 24%), 11%);
+  --chip: hsl(var(--palette-hue), var(--palette-dark-sat, 23%), 19%);
+  --text: hsl(var(--palette-hue), var(--palette-dark-sat, 28%), 96%);
+  --heading: hsl(var(--palette-hue), var(--palette-dark-sat, 55%), 82%);
+  --border: hsl(var(--palette-hue), var(--palette-dark-sat, 20%), 40%);
 }
 html[data-palette][data-theme] {
   --accent: var(--heading); --muted: var(--heading);
