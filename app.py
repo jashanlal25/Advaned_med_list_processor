@@ -1140,7 +1140,7 @@ def _generate_html_inner():
     fresh_theme = request.form.get('fresh_theme', '').strip().lower()
     allowed_fresh_themes = {
         'sapphire', 'emerald', 'amethyst', 'rose', 'sandstone', 'lagoon',
-        'cherry blossom', 'sunset', 'citrine', 'pistachio', 'indigo', 'ruby', 'graphite', 'grey'
+        'cherry blossom', 'sunset', 'citrine', 'pistachio', 'indigo', 'ruby', 'graphite', 'grey', 'black'
     }
     if fresh_theme not in allowed_fresh_themes:
         fresh_theme = ''
