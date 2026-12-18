@@ -1015,7 +1015,7 @@ def publish_generated_html():
         return jsonify({'error': 'No HTML file was supplied.'}), 400
     if len(html_bytes) > 4 * 1024 * 1024:
         return jsonify({'error': 'The HTML file exceeds the 4 MiB publishing limit.'}), 413
-    if not re.search(rb'<(?:!doctype\\s+html|html\\b|head\\b)', html_bytes[:4096], re.IGNORECASE):
+    if not re.search(rb'<(?:!doctype\s+html|html\b|head\b)', html_bytes[:4096], re.IGNORECASE):
         return jsonify({'error': 'The generated file is not valid HTML.'}), 400
 
     filename = secure_filename(request.headers.get('X-File-Name', 'offer-list.html')) or 'offer-list.html'
