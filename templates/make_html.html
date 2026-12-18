@@ -873,7 +873,7 @@
                     Generate online link as well
                 </label>
                 <div id="onlinePublishHint" style="margin:4px 0 0 23px;font-size:11px;color:var(--text-secondary);">
-                    Opens Med List Online with this generated file ready to publish. You confirm by pressing Publish there.
+                    Opens Med List Online and publishes this file. Existing guest and vendor publishing limits still apply.
                 </div>
             </div>
 
@@ -1942,11 +1942,11 @@
             if (!session || !session.ready || session.sent || !session.record) return;
             try {
                 session.popup.postMessage(
-                    {type:'med-list-export', file:generatedFile(session.record.id)},
+                    {type:'med-list-export', file:generatedFile(session.record.id), autoPublish:true},
                     PUBLISHER_ORIGIN
                 );
                 session.sent = true;
-                session.record.publishStatus = 'HTML file sent. Press “Publish customer list” in Med List Online to create the link.';
+                session.record.publishStatus = 'Publishing this HTML file to Med List Online…';
                 renderGeneratedOutput(session.record);
             } catch (_) {
                 session.record.publishStatus = 'Could not send the file. Choose Generate Online Link Now to retry.';
