@@ -3,8 +3,6 @@ const crypto = require("crypto");
 const MAX_BYTES = 4 * 1024 * 1024;
 const TTL_SECONDS = 48 * 60 * 60;
 
-module.exports.config = { api: { bodyParser: false } };
-
 async function readRawBody(req) {
   const chunks = [];
   let size = 0;
@@ -65,13 +63,13 @@ module.exports = async function handler(req, res) {
     return sendJson(res, 400, { error: "No HTML file was supplied." });
   }
   const htmlStart = htmlBuffer.subarray(0, 4096).toString("utf8");
-  if (!/<(?:!doctype\\s+html|html\\b|head\\b)/i.test(htmlStart)) {
+  if (!/<(?:!doctype\s+html|html\b|head\b)/i.test(htmlStart)) {
     return sendJson(res, 400, { error: "The uploaded content is not valid HTML." });
   }
 
   const id = crypto.randomBytes(18).toString("base64url");
   const filename = String(req.headers["x-file-name"] || "offer-list.html")
-    .replace(/[\\r\\n\\0]/g, "")
+    .replace(/[\r\n\0]/g, "")
     .replace(/[^a-zA-Z0-9._-]+/g, "_")
     .slice(0, 120) || "offer-list.html";
   const record = JSON.stringify({
@@ -97,7 +95,7 @@ module.exports = async function handler(req, res) {
     const configuredOrigin = (process.env.MED_LIST_SHARE_PUBLIC_ORIGIN || "").trim();
     const deploymentHost = process.env.VERCEL_URL || "";
     const origin = (configuredOrigin || (deploymentHost ? "https://" + deploymentHost : ""))
-      .replace(/\\/+$/, "");
+      .replace(/\/+$/, "");
     if (!origin) {
       return sendJson(res, 500, { error: "The sharing URL is not configured for this deployment." });
     }
@@ -112,3 +110,5 @@ module.exports = async function handler(req, res) {
     return sendJson(res, 502, { error: "Could not reach sharing storage. Please retry." });
   }
 };
+
+module.exports.config = { api: { bodyParser: false } };
