@@ -992,6 +992,57 @@ def generate_html_from_template(data_items, template_path, list_no="000001", lis
 
     return content, None
 
+@app.route('/publish-html', methods=['POST'])
+def publish_generated_html():
+    """Publish generated HTML through the independent Med List Share Vercel service.
+
+    The share service uses its own Vercel project and dedicated Upstash database.
+    No Med List Online endpoint or credentials are used here.
+    """
+    import urllib.request
+    import urllib.error
+
+    secret = os.environ.get('MED_LIST_SHARE_SECRET', '')
+    api_url = os.environ.get('MED_LIST_SHARE_API_URL', '').strip()
+    if len(secret) < 32 or not api_url.startswith('https://'):
+        return jsonify({'error': 'Independent online sharing is not configured on the server.'}), 503
+
+    html_bytes = request.get_data(cache=False, as_text=False)
+    if not html_bytes:
+        return jsonify({'error': 'No HTML file was supplied.'}), 400
+    if len(html_bytes) > 4 * 1024 * 1024:
+        return jsonify({'error': 'The HTML file exceeds the 4 MiB sharing limit.'}), 413
+    if not re.search(rb'<(?:!doctype\s+html|html\b|head\b)', html_bytes[:4096], re.IGNORECASE):
+        return jsonify({'error': 'The generated file is not valid HTML.'}), 400
+
+    filename = secure_filename(request.headers.get('X-File-Name', 'offer-list.html')) or 'offer-list.html'
+    outgoing = urllib.request.Request(
+        api_url,
+        data=html_bytes,
+        headers={
+            'Authorization': 'Bearer ' + secret,
+            'Content-Type': 'text/html; charset=utf-8',
+            'X-File-Name': filename,
+        },
+        method='POST'
+    )
+    try:
+        with urllib.request.urlopen(outgoing, timeout=20) as response:
+            payload = json.loads(response.read().decode('utf-8'))
+            return jsonify(payload), response.status
+    except urllib.error.HTTPError as exc:
+        try:
+            payload = json.loads(exc.read().decode('utf-8'))
+            message = payload.get('error') or 'Online sharing failed.'
+        except Exception:
+            message = 'Online sharing service returned an error.'
+        return jsonify({'error': message}), exc.code if 400 <= exc.code < 600 else 502
+    except (urllib.error.URLError, TimeoutError):
+        return jsonify({'error': 'Could not reach the independent sharing service. Please retry.'}), 502
+    except Exception:
+        return jsonify({'error': 'Online sharing failed unexpectedly. Please retry.'}), 502
+
+
 @app.route('/generate-html', methods=['POST'])
 def generate_html():
     try:

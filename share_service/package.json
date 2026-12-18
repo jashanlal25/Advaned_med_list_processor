@@ -1,0 +1,7 @@
+{
+  "name": "med-list-share-service",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  }
+}
