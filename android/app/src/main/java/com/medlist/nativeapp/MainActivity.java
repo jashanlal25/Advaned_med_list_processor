@@ -519,7 +519,8 @@ public final class MainActivity extends Activity {
         try {
             Uri uri = Uri.parse(value);
             return "https".equalsIgnoreCase(uri.getScheme()) &&
-                "med-list-online.vercel.app".equalsIgnoreCase(uri.getHost());
+                "med-list-online.vercel.app".equalsIgnoreCase(uri.getHost()) &&
+                (uri.getPort() == -1 || uri.getPort() == 443) && uri.getUserInfo() == null;
         } catch (RuntimeException e) { return false; }
     }
     private static boolean isOnlineCustomerLink(String value) {
