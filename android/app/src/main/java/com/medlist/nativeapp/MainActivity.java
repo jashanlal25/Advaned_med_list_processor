@@ -33,6 +33,8 @@ public final class MainActivity extends Activity {
     private File pendingShare, pendingDownload;
     private String pendingName;
     private boolean busy;
+    private Dialog publisherDialog;
+    private WebView publisherWeb;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override public void onCreate(Bundle state) {
@@ -81,6 +83,8 @@ public final class MainActivity extends Activity {
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
+        settings.setSupportMultipleWindows(true);
+        settings.setJavaScriptCanOpenWindowsAutomatically(false);
         settings.setUserAgentString(settings.getUserAgentString() + " MedListNative/1.5");
         // The existing website gates its persistent file batch on standalone mode.
         // Set this before page scripts run, only on the exact MedList origin.
@@ -131,6 +135,71 @@ public final class MainActivity extends Activity {
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture, Message resultMsg) {
+                if (!isUserGesture || !ShareUpload.isTrusted(view.getUrl())) return false;
+                if (publisherDialog != null && publisherDialog.isShowing()) publisherDialog.dismiss();
+
+                WebView popup = new WebView(MainActivity.this);
+                WebSettings popupSettings = popup.getSettings();
+                popupSettings.setJavaScriptEnabled(true);
+                popupSettings.setDomStorageEnabled(true);
+                popupSettings.setSupportMultipleWindows(false);
+                popupSettings.setJavaScriptCanOpenWindowsAutomatically(false);
+                popupSettings.setAllowFileAccess(false);
+                popupSettings.setAllowContentAccess(false);
+                popupSettings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+                CookieManager.getInstance().setAcceptThirdPartyCookies(popup, false);
+
+                LinearLayout popupRoot = new LinearLayout(MainActivity.this);
+                popupRoot.setOrientation(LinearLayout.VERTICAL);
+                popupRoot.setBackgroundColor(Color.rgb(18, 34, 56));
+                LinearLayout popupBar = new LinearLayout(MainActivity.this);
+                popupBar.setGravity(Gravity.CENTER_VERTICAL);
+                popupBar.setPadding(12, 6, 8, 6);
+                TextView popupTitle = new TextView(MainActivity.this);
+                popupTitle.setText("Med List Online");
+                popupTitle.setTextColor(Color.WHITE);
+                popupTitle.setTextSize(14);
+                popupBar.addView(popupTitle, new LinearLayout.LayoutParams(0, -2, 1));
+                Button closePopup = new Button(MainActivity.this);
+                closePopup.setText("Close");
+                popupBar.addView(closePopup);
+                popupRoot.addView(popupBar, new LinearLayout.LayoutParams(-1, -2));
+                popupRoot.addView(popup, new LinearLayout.LayoutParams(-1, 0, 1));
+
+                Dialog dialog = new Dialog(MainActivity.this);
+                dialog.setContentView(popupRoot);
+                popup.setWebViewClient(new WebViewClient() {
+                    @Override public boolean shouldOverrideUrlLoading(WebView child, WebResourceRequest request) {
+                        if (isPublisherUrl(request.getUrl().toString())) return false;
+                        if (request.isForMainFrame()) openExternal(request.getUrl());
+                        return true;
+                    }
+                });
+                popup.setWebChromeClient(new WebChromeClient() {
+                    @Override public void onCloseWindow(WebView window) {
+                        if (dialog.isShowing()) dialog.dismiss();
+                    }
+                });
+                closePopup.setOnClickListener(v -> dialog.dismiss());
+                dialog.setOnDismissListener(v -> {
+                    popup.stopLoading();
+                    popup.destroy();
+                    if (publisherWeb == popup) publisherWeb = null;
+                    if (publisherDialog == dialog) publisherDialog = null;
+                });
+
+                WebView.WebViewTransport transport = (WebView.WebViewTransport) resultMsg.obj;
+                transport.setWebView(popup);
+                resultMsg.sendToTarget();
+                publisherWeb = popup;
+                publisherDialog = dialog;
+                dialog.show();
+                if (dialog.getWindow() != null)
+                    dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+                return true;
+            }
+
             @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
                 if (!ShareUpload.isTrusted(view.getUrl())) return false;
                 if (fileCallback != null) fileCallback.onReceiveValue(null);
@@ -283,7 +352,26 @@ public final class MainActivity extends Activity {
             try {
                 JSONObject request = new JSONObject(data);
                 String action = request.getString("action");
-                if (!"share".equals(action) && !"save".equals(action)) throw new IOException("Unknown action");
+                if ("share_link".equals(action)) {
+                    String link = request.getString("text");
+                    if (!isOnlineCustomerLink(link)) throw new IOException("Invalid Med List Online link.");
+                    runOnUiThread(() -> {
+                        if (isDestroyed()) return;
+                        busy = false;
+                        toolbar.setVisibility(View.GONE);
+                        Intent send = new Intent(Intent.ACTION_SEND);
+                        send.setType("text/plain");
+                        send.putExtra(Intent.EXTRA_TEXT, link);
+                        try { startActivity(Intent.createChooser(send, "Share online link")); }
+                        catch (ActivityNotFoundException e) { toast("No app can share this link."); }
+                    });
+                    return;
+                }
+                if (!"share".equals(action) && !"share_both".equals(action) && !"save".equals(action))
+                    throw new IOException("Unknown action");
+                String shareText = request.optString("text", "");
+                if ("share_both".equals(action) && !isOnlineCustomerLink(shareText))
+                    throw new IOException("Invalid Med List Online link.");
                 String filename = ShareUpload.safeName(request.getString("filename"));
                 if (!filename.toLowerCase(Locale.ROOT).endsWith(".htm") &&
                     !filename.toLowerCase(Locale.ROOT).endsWith(".html")) throw new IOException("Only HTML files can be shared.");
@@ -307,6 +395,7 @@ public final class MainActivity extends Activity {
                         Intent send = new Intent(Intent.ACTION_SEND);
                         send.setType("text/html");
                         send.putExtra(Intent.EXTRA_STREAM, uri);
+                        if ("share_both".equals(action)) send.putExtra(Intent.EXTRA_TEXT, shareText);
                         send.setClipData(ClipData.newRawUri(filename, uri));
                         send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                         try { startActivity(Intent.createChooser(send, "Share HTML file")); }
@@ -426,6 +515,18 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private static boolean isPublisherUrl(String value) {
+        try {
+            Uri uri = Uri.parse(value);
+            return "https".equalsIgnoreCase(uri.getScheme()) &&
+                "med-list-online.vercel.app".equalsIgnoreCase(uri.getHost());
+        } catch (RuntimeException e) { return false; }
+    }
+    private static boolean isOnlineCustomerLink(String value) {
+        if (!isPublisherUrl(value)) return false;
+        Uri uri = Uri.parse(value);
+        return uri.getPath() != null && uri.getPath().matches("/list/[a-z0-9-]{1,80}");
+    }
     private void openExternal(Uri uri) {
         String scheme = uri.getScheme();
         if (!"https".equals(scheme) && !"http".equals(scheme) && !"mailto".equals(scheme) && !"tel".equals(scheme)) return;
@@ -467,10 +568,12 @@ public final class MainActivity extends Activity {
     }
     @SuppressWarnings("deprecation")
     @Override public void onBackPressed() {
+        if (publisherDialog != null && publisherDialog.isShowing()) { publisherDialog.dismiss(); return; }
         if (busy) { toast("Please wait for the transfer to finish."); return; }
         if (web.canGoBack()) web.goBack(); else super.onBackPressed();
     }
     @Override protected void onDestroy() {
+        if (publisherDialog != null && publisherDialog.isShowing()) publisherDialog.dismiss();
         if (fileCallback != null) fileCallback.onReceiveValue(null);
         worker.shutdown();
         web.destroy();
