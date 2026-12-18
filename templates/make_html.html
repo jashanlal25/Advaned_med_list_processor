@@ -1961,6 +1961,10 @@
                 if (event.data && event.data.type === 'med-list-publisher-ready') {
                     session.ready = true;
                     sendGeneratedFileWhenReady(session);
+                } else if (event.data && event.data.type === 'med-list-publish-error') {
+                    if (!session.record) continue;
+                    session.record.publishStatus = String(event.data.message || 'Publishing failed. Check the Med List Online window.');
+                    renderGeneratedOutput(session.record);
                 } else if (event.data && event.data.type === 'med-list-published') {
                     const path = String(event.data.path || '');
                     let url;
