@@ -1813,7 +1813,7 @@
             } catch (error) {
                 if (pendingPublisherSession) closePublisherSession(pendingPublisherSession);
                 loading.style.display = 'none';
-                result.style.display = generatedOutputs.size ? 'block' : 'block';
+                result.style.display = 'block';
                 const resultCard = document.getElementById('resultCard');
                 const resultMessage = document.getElementById('resultMessage');
                 resultCard.className = 'result-card error';
