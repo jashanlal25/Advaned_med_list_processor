@@ -18,7 +18,7 @@ class _FakeResponse:
     def read(self):
         return json.dumps({
             'ok': True,
-            'url': 'https://med-list-online.vercel.app/auto/AbCdEf0123456789_-',
+            'url': 'https://med-list-share.vercel.app/s/AbCdEf0123456789_-',
             'expiresAt': 123456789,
             'ttlSeconds': 172800,
         }).encode('utf-8')
@@ -28,8 +28,8 @@ class AutomaticPublishingProxyTests(unittest.TestCase):
     def setUp(self):
         self.client = med_app.app.test_client()
         self.env = patch.dict(os.environ, {
-            'MED_LIST_PUBLISH_SECRET': 'test-secret-value-that-is-at-least-32-chars',
-            'MED_LIST_PUBLISH_API_URL': 'https://publisher.example/api/med-list-publish',
+            'MED_LIST_SHARE_SECRET': 'test-secret-value-that-is-at-least-32-chars',
+            'MED_LIST_SHARE_API_URL': 'https://publisher.example/api/med-list-publish',
         })
         self.env.start()
 
@@ -37,7 +37,7 @@ class AutomaticPublishingProxyTests(unittest.TestCase):
         self.env.stop()
 
     def test_requires_server_secret(self):
-        with patch.dict(os.environ, {'MED_LIST_PUBLISH_SECRET': ''}):
+        with patch.dict(os.environ, {'MED_LIST_SHARE_SECRET': ''}):
             response = self.client.post(
                 '/publish-html',
                 data=b'<!doctype html><html></html>',
