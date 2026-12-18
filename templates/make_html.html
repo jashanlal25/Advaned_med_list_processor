@@ -1023,6 +1023,14 @@
             </div>
         </div>
 
+            <div id="autoPublishOption" style="margin-top:14px;padding:12px 14px;border:1px solid var(--border-color);border-radius:9px;background:var(--input-bg);">
+                <label style="display:flex;align-items:center;gap:9px;margin:0;cursor:pointer;">
+                    <input type="checkbox" id="autoPublishLink" style="width:17px;height:17px;">
+                    <span>Generate online link automatically</span>
+                </label>
+                <small style="display:block;margin:5px 0 0 26px;color:var(--text-secondary);">Online links stay active for 48 hours. You can also publish a generated file later.</small>
+            </div>
+
             <button class="btn btn-primary" id="generateBtn" onclick="generateHTML()" disabled style="margin-top: 20px;">
                 Generate HTML
             </button>
@@ -1058,6 +1066,10 @@
                     <button class="btn btn-primary" onclick="previewGenerated('fresh')">👁️ Preview HTML (Fresh)</button>
                     <button class="btn btn-success" onclick="downloadGenerated('fresh')">⬇️ Download HTML (Fresh)</button>
                     <button class="btn btn-primary" onclick="shareHTML('fresh')">📤 Share HTML (Fresh)</button>
+                </div>
+                <div id="generatedFileHistory" style="display:none;margin-top:18px;">
+                    <h3 style="font-size:15px;margin:0 0 10px;color:var(--text-primary);">Generated files and online links</h3>
+                    <div id="generatedFileHistoryItems" style="display:grid;gap:10px;"></div>
                 </div>
             </div>
         </div>
@@ -1722,6 +1734,7 @@
         editorTextarea.addEventListener('input', updateItemCount);
 
         async function generateHTML() {
+            const shouldAutoPublish = !!(autoPublishCheckbox && autoPublishCheckbox.checked);
             const text = editorTextarea.value.trim();
             if (!text) {
                 alert('Please enter some data');
@@ -1772,6 +1785,29 @@
                     new: newHtml ? {name: data.new_filename, html: newHtml} : null,
                     fresh: freshHtml ? {name: data.fresh_filename, html: freshHtml} : null
                 };
+
+                const historyEntries = [];
+                ['old', 'new', 'fresh'].forEach(kind => {
+                    const file = window._generatedHTML[kind];
+                    if (!file) return;
+                    const entry = {
+                        id: 'generated-' + Date.now() + '-' + Math.random().toString(36).slice(2),
+                        kind,
+                        name: file.name,
+                        html: file.html,
+                        publishAllowed: data.output_format !== 'both',
+                        url: '',
+                        expiresAt: 0,
+                        error: ''
+                    };
+                    window._generatedHTMLHistory = window._generatedHTMLHistory || [];
+                    window._generatedHTMLHistory.push(entry);
+                    historyEntries.push(entry);
+                });
+                renderGeneratedFileHistory();
+                if (shouldAutoPublish && data.output_format !== 'both' && historyEntries.length === 1) {
+                    await publishGeneratedHistoryEntry(historyEntries[0]);
+                }
 
                 loading.style.display = 'none';
                 result.style.display = 'block';
@@ -1887,6 +1923,201 @@
                 alert('Download the HTML file and share it from Files on this device.');
             }
         }
+
+        // Each generated output is retained independently for this page session.
+        window._generatedHTMLHistory = window._generatedHTMLHistory || [];
+
+        function addHistoryButton(container, label, callback, primary) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = label;
+            button.className = primary ? 'btn btn-primary' : 'btn btn-small btn-outline';
+            button.style.cssText = 'width:auto;padding:8px 11px;font-size:12px;flex:0 0 auto;';
+            button.addEventListener('click', callback);
+            container.appendChild(button);
+            return button;
+        }
+
+        async function copyPublishedUrl(url, button) {
+            try {
+                if (navigator.clipboard && window.isSecureContext) {
+                    await navigator.clipboard.writeText(url);
+                } else {
+                    const area = document.createElement('textarea');
+                    area.value = url;
+                    area.style.cssText = 'position:fixed;opacity:0;';
+                    document.body.appendChild(area);
+                    area.select();
+                    const copied = document.execCommand('copy');
+                    area.remove();
+                    if (!copied) throw new Error('Copy unavailable');
+                }
+                if (button) {
+                    const old = button.textContent;
+                    button.textContent = '✓ Copied';
+                    setTimeout(() => button.textContent = old, 1800);
+                }
+            } catch {
+                alert('Could not copy the link. Please open it and copy the address.');
+            }
+        }
+
+        async function publishGeneratedHistoryEntry(entry) {
+            if (!entry || !entry.publishAllowed || entry.url) return;
+            const card = document.querySelector('[data-generated-entry="' + entry.id + '"]');
+            const publishButton = card && card.querySelector('[data-publish-entry]');
+            if (publishButton) {
+                publishButton.disabled = true;
+                publishButton.textContent = 'Publishing…';
+            }
+            entry.error = '';
+            try {
+                const response = await fetch('/publish-html', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'text/html; charset=utf-8',
+                        'X-File-Name': entry.name
+                    },
+                    body: entry.html
+                });
+                const data = await response.json();
+                if (!response.ok || !data.ok || !data.url) {
+                    throw new Error(data.error || 'Could not create the online link.');
+                }
+                entry.url = data.url;
+                entry.expiresAt = Number(data.expiresAt || 0);
+            } catch (error) {
+                entry.error = error.message || 'Online publishing failed. Please retry.';
+            }
+            renderGeneratedFileHistory();
+        }
+
+        function previewGeneratedHistoryEntry(entry) {
+            let dialog = document.getElementById('generatedPreviewDialog');
+            if (!dialog) {
+                dialog = document.createElement('dialog');
+                dialog.id = 'generatedPreviewDialog';
+                dialog.style.cssText = 'inset:0;margin:auto;width:min(96vw,920px);max-width:none;height:min(92dvh,900px);max-height:none;padding:12px;border:0;border-radius:12px;background:#fff';
+                dialog.innerHTML = '<button type="button" style="padding:10px;margin-bottom:8px" id="closeGeneratedPreview">Close preview</button><iframe title="Generated HTML preview" sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals" style="width:100%;height:calc(100% - 55px);border:1px solid #aaa"></iframe>';
+                document.body.appendChild(dialog);
+                dialog.querySelector('#closeGeneratedPreview').onclick = () => dialog.close();
+            }
+            dialog.querySelector('iframe').srcdoc = entry.html;
+            dialog.showModal();
+        }
+
+        function downloadGeneratedHistoryEntry(entry) {
+            const file = new File([entry.html], entry.name, {type:'text/html'});
+            if (window.MedListNativeShare) {
+                file.arrayBuffer().then(bytes => {
+                    const data = new Uint8Array(bytes);
+                    let encoded = '';
+                    for (let i = 0; i < data.length; i += 8192) encoded += String.fromCharCode(...data.subarray(i, i + 8192));
+                    window.MedListNativeShare.postMessage(JSON.stringify({action:'save', filename:file.name, data_b64:btoa(encoded)}));
+                }).catch(() => alert('Could not prepare the file. Please try again.'));
+                return;
+            }
+            const url = URL.createObjectURL(file);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = file.name;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 60000);
+        }
+
+        async function shareGeneratedHistoryEntry(entry, includeLink) {
+            const file = new File([entry.html], entry.name, {type:'text/html'});
+            if (window.MedListNativeShare) {
+                if (includeLink && entry.url) await copyPublishedUrl(entry.url);
+                const bytes = new Uint8Array(await file.arrayBuffer());
+                let encoded = '';
+                for (let i = 0; i < bytes.length; i += 8192) encoded += String.fromCharCode(...bytes.subarray(i, i + 8192));
+                window.MedListNativeShare.postMessage(JSON.stringify({
+                    action:'share', filename:file.name, data_b64:btoa(encoded),
+                    text: includeLink ? entry.url : ''
+                }));
+                if (includeLink && entry.url) alert('The online link has been copied. Paste it into your WhatsApp message while sharing the HTML file.');
+                return;
+            }
+            if (navigator.share && (!navigator.canShare || navigator.canShare({files:[file]}))) {
+                const shareData = {title:'Med List HTML', files:[file]};
+                if (includeLink && entry.url) shareData.text = 'Online offer list: ' + entry.url;
+                await navigator.share(shareData);
+                return;
+            }
+            if (includeLink && entry.url) {
+                await copyPublishedUrl(entry.url);
+                alert('The link has been copied. Now share the HTML file separately.');
+            } else {
+                alert('Download the HTML file and share it from your device.');
+            }
+        }
+
+        async function shareGeneratedHistoryLink(entry) {
+            try {
+                if (navigator.share) {
+                    await navigator.share({title:entry.name, text:'Online offer list: ' + entry.url, url:entry.url});
+                } else {
+                    await copyPublishedUrl(entry.url);
+                    alert('Link copied. Paste it into WhatsApp or another app.');
+                }
+            } catch (error) {
+                if (error.name !== 'AbortError') alert('Could not open the sharing menu.');
+            }
+        }
+
+        function renderGeneratedFileHistory() {
+            const section = document.getElementById('generatedFileHistory');
+            const list = document.getElementById('generatedFileHistoryItems');
+            if (!section || !list) return;
+            const entries = window._generatedHTMLHistory || [];
+            section.style.display = entries.length ? 'block' : 'none';
+            list.replaceChildren();
+            entries.forEach(entry => {
+                const card = document.createElement('div');
+                card.dataset.generatedEntry = entry.id;
+                card.style.cssText = 'padding:12px;border:1px solid var(--border-color);border-radius:10px;background:var(--input-bg);min-width:0;';
+                const heading = document.createElement('div');
+                heading.style.cssText = 'font-weight:700;font-size:13px;overflow-wrap:anywhere;color:var(--text-primary);';
+                heading.textContent = entry.name;
+                const status = document.createElement('div');
+                status.style.cssText = 'font-size:12px;margin-top:5px;color:var(--text-secondary);overflow-wrap:anywhere;';
+                status.textContent = entry.url
+                    ? 'Online link ready · expires ' + (entry.expiresAt ? new Date(entry.expiresAt).toLocaleString() : 'after 48 hours')
+                    : (entry.error ? entry.error : (entry.publishAllowed ? 'No online link yet.' : 'Both format: publish each format separately if you need individual links.'));
+                const actions = document.createElement('div');
+                actions.style.cssText = 'display:flex;gap:7px;flex-wrap:wrap;margin-top:10px;';
+                addHistoryButton(actions, 'Preview', () => previewGeneratedHistoryEntry(entry), false);
+                addHistoryButton(actions, 'Download HTML', () => downloadGeneratedHistoryEntry(entry), false);
+                addHistoryButton(actions, 'Share HTML', () => shareGeneratedHistoryEntry(entry, false), false);
+                if (entry.publishAllowed && !entry.url) {
+                    const publish = addHistoryButton(actions, 'Generate Online Link Now', () => publishGeneratedHistoryEntry(entry), true);
+                    publish.dataset.publishEntry = '1';
+                    if (entry.error) publish.title = entry.error;
+                }
+                if (entry.url) {
+                    addHistoryButton(actions, 'Open link', () => window.open(entry.url, '_blank', 'noopener'), true);
+                    addHistoryButton(actions, 'Copy link', event => copyPublishedUrl(entry.url, event.currentTarget), false);
+                    addHistoryButton(actions, 'Share link', () => shareGeneratedHistoryLink(entry), false);
+                    addHistoryButton(actions, 'Share HTML + Link', () => shareGeneratedHistoryEntry(entry, true), false);
+                }
+                card.append(heading, status, actions);
+                list.appendChild(card);
+            });
+        }
+
+        const autoPublishOption = document.getElementById('autoPublishOption');
+        const autoPublishCheckbox = document.getElementById('autoPublishLink');
+        const outputFormatSelect = document.getElementById('output_format');
+        function updateAutoPublishVisibility() {
+            const isBoth = outputFormatSelect && outputFormatSelect.value === 'both';
+            if (autoPublishOption) autoPublishOption.style.display = isBoth ? 'none' : 'block';
+            if (isBoth && autoPublishCheckbox) autoPublishCheckbox.checked = false;
+        }
+        if (outputFormatSelect) outputFormatSelect.addEventListener('change', updateAutoPublishVisibility);
+        updateAutoPublishVisibility();
 
         function previewHTML() { previewGenerated('old'); }
         function previewHTMLNew() { previewGenerated('new'); }
