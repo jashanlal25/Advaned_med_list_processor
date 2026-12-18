@@ -2030,6 +2030,7 @@
         async function shareGeneratedHistoryEntry(entry, includeLink) {
             const file = new File([entry.html], entry.name, {type:'text/html'});
             if (window.MedListNativeShare) {
+                if (includeLink && entry.url) await copyPublishedUrl(entry.url);
                 const bytes = new Uint8Array(await file.arrayBuffer());
                 let encoded = '';
                 for (let i = 0; i < bytes.length; i += 8192) encoded += String.fromCharCode(...bytes.subarray(i, i + 8192));
@@ -2037,6 +2038,7 @@
                     action:'share', filename:file.name, data_b64:btoa(encoded),
                     text: includeLink ? entry.url : ''
                 }));
+                if (includeLink && entry.url) alert('The online link has been copied. Paste it into your WhatsApp message while sharing the HTML file.');
                 return;
             }
             if (navigator.share && (!navigator.canShare || navigator.canShare({files:[file]}))) {
