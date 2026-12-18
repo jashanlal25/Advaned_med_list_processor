@@ -14,7 +14,7 @@ module.exports = async function handler(req, res) {
   const id = String(req.query.id || "");
   if (!/^[A-Za-z0-9_-]{20,40}$/.test(id)) return sendExpired(res);
 
-  const redisUrl = (process.env.MED_LIST_SHARE_REDIS_REST_URL || "").replace(/\\/+$/, "");
+  const redisUrl = (process.env.MED_LIST_SHARE_REDIS_REST_URL || "").replace(/\/+$/, "");
   const redisToken = process.env.MED_LIST_SHARE_REDIS_REST_TOKEN || "";
   if (!redisUrl || !redisToken) {
     res.setHeader("Cache-Control", "no-store");
