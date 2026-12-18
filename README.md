@@ -71,3 +71,13 @@ Full documentation for the deduplication feature is available here:
 
 - **📄 [DEDUPLICATION.md](DEDUPLICATION.md)** — consolidated guide (overview, usage, fuzzy matching, exports, troubleshooting)
 
+## Automatic online publishing from Make HTML
+
+Make HTML can publish each generated Old, New, or Fresh HTML file through the private Med List Online API. The publishing secret is used only by the Flask server and is never included in browser JavaScript.
+
+Configure these **server-side Vercel environment variables** for this Med List project:
+
+- `MED_LIST_PUBLISH_SECRET` — the same random secret configured in the Med List Online project (at least 32 characters).
+- `MED_LIST_PUBLISH_API_URL` — optional; defaults to `https://med-list-online.vercel.app/api/med-list-publish`.
+
+The API and its dedicated Upstash database are configured in the Med List Online project. The existing Med List Online portal database credentials must not be changed for this feature. Each automatic publishing link is unique and expires after 48 hours.
