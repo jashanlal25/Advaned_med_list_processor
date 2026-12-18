@@ -29,7 +29,7 @@ class AutomaticPublishingProxyTests(unittest.TestCase):
         self.client = med_app.app.test_client()
         self.env = patch.dict(os.environ, {
             'MED_LIST_SHARE_SECRET': 'test-secret-value-that-is-at-least-32-chars',
-            'MED_LIST_SHARE_API_URL': 'https://publisher.example/api/med-list-publish',
+            'MED_LIST_SHARE_API_URL': 'https://publisher.example/api/publish',
         })
         self.env.start()
 
@@ -45,6 +45,15 @@ class AutomaticPublishingProxyTests(unittest.TestCase):
             )
         self.assertEqual(response.status_code, 503)
         self.assertNotIn('test-secret', response.get_data(as_text=True))
+
+    def test_requires_share_api_url(self):
+        with patch.dict(os.environ, {'MED_LIST_SHARE_API_URL': ''}):
+            response = self.client.post(
+                '/publish-html',
+                data=b'<!doctype html><html></html>',
+                content_type='text/html',
+            )
+        self.assertEqual(response.status_code, 503)
 
     def test_rejects_non_html(self):
         response = self.client.post(
@@ -67,7 +76,7 @@ class AutomaticPublishingProxyTests(unittest.TestCase):
         self.assertEqual(response.status_code, 201)
         self.assertTrue(response.get_json()['ok'])
         outgoing = urlopen.call_args.args[0]
-        self.assertEqual(outgoing.full_url, 'https://publisher.example/api/med-list-publish')
+        self.assertEqual(outgoing.full_url, 'https://publisher.example/api/publish')
         self.assertEqual(outgoing.data, html)
         self.assertEqual(outgoing.get_header('Authorization'), 'Bearer test-secret-value-that-is-at-least-32-chars')
         self.assertEqual(outgoing.get_header('X-file-name'), 'SSD_MEDICOS.htm')
