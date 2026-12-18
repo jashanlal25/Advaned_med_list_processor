@@ -54,6 +54,8 @@ The GitHub workflow installs the toolchain, runs tests and lint, then builds the
   16 MiB limit. The hosting platform may impose a lower limit; HTTP 413 is shown.
 - Existing web file pickers work through Android's document picker. Server
   downloads and same-origin blob downloads use Android's Save As picker.
+- Make HTML can open Med List Online in an in-app publisher window. The Android
+  share sheet supports the generated HTML file, an online link, or both together.
 - Only the configured HTTPS site opens inside the WebView. External web links
   open in the browser. Local file navigation, mixed content, and third-party
   cookies are disabled. No JavaScript interface is exposed to website frames.
