@@ -49,9 +49,10 @@ module.exports = async function handler(req, res) {
     // origin so its scripts cannot read this service's cookies or storage.
     res.setHeader(
       "Content-Security-Policy",
-      "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox allow-modals; " +
-      "default-src https: data: blob:; script-src https: data: blob: 'unsafe-inline' 'unsafe-eval'; " +
-      "style-src https: data: 'unsafe-inline'; img-src https: data: blob:; font-src https: data:; " +
+      "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads; " +
+      "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; " +
+      "style-src 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; " +
+      "img-src data: blob:; font-src data: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; " +
       "connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
     );
     return res.status(200).send(record.html);
