@@ -71,13 +71,32 @@ Full documentation for the deduplication feature is available here:
 
 - **📄 [DEDUPLICATION.md](DEDUPLICATION.md)** — consolidated guide (overview, usage, fuzzy matching, exports, troubleshooting)
 
-## Automatic online publishing from Make HTML
+## Independent online HTML sharing from Make HTML
 
-Make HTML can publish each generated Old, New, or Fresh HTML file through the private Med List Online API. The publishing secret is used only by the Flask server and is never included in browser JavaScript.
+Make HTML can publish each generated Old, New, or Fresh HTML file through a small, independent Vercel sharing service. The service is deployed from this repository's `share_service/` directory as a **separate Vercel project** with its own Vercel URL and a dedicated Upstash database. It does not use or modify Med List Online.
 
-Configure these **server-side Vercel environment variables** for this Med List project:
+### Vercel project setup
 
-- `MED_LIST_PUBLISH_SECRET` — the same random secret configured in the Med List Online project (at least 32 characters).
-- `MED_LIST_PUBLISH_API_URL` — optional; defaults to `https://med-list-online.vercel.app/api/med-list-publish`.
+Create a second Vercel project connected to this same GitHub repository:
 
-The API and its dedicated Upstash database are configured in the Med List Online project. The existing Med List Online portal database credentials must not be changed for this feature. Each automatic publishing link is unique and expires after 48 hours.
+- Project name: choose a name such as `med-list-share`.
+- Root Directory: `share_service`.
+- Framework Preset: Other.
+- Build Command: leave the default/empty (the project uses Vercel Node.js functions).
+- The resulting project gets its own `*.vercel.app` URL.
+
+### Environment variables on the sharing-service Vercel project
+
+- `MED_LIST_SHARE_REDIS_REST_URL` — REST URL from the new Upstash database.
+- `MED_LIST_SHARE_REDIS_REST_TOKEN` — REST token from the new Upstash database.
+- `MED_LIST_SHARE_SECRET` — a random secret of at least 32 characters.
+- `MED_LIST_SHARE_PUBLIC_ORIGIN` — optional public origin for the new Vercel project; otherwise the deployment URL is used.
+
+### Environment variables on the main Med List Vercel project
+
+- `MED_LIST_SHARE_SECRET` — exactly the same secret configured on the sharing service.
+- `MED_LIST_SHARE_API_URL` — the sharing project's API endpoint, for example `https://YOUR-SHARE-PROJECT.vercel.app/api/publish`.
+
+The secret is used only by Flask and the sharing API; it is never sent to browser JavaScript. The new Upstash database stores each HTML file as one expiring record for 48 hours. The public route reads that record and serves the HTML in an isolated browser context.
+
+**Existing Med List Online code, project, and database credentials are not used or changed by this feature.**
