@@ -38,15 +38,15 @@ async function run() {
   assert.equal(context.api.isTehseenUrl('https://tehseentraders.com.evil.test/offer-upload/index.php?open=u-abcdefgh'), false);
   assert.equal(context.api.isTehseenUrl('https://tehseentraders.com/offer-upload/index.php?open=u-abcdefgh&next=x'), false);
   assert.deepEqual(
-    context.api.matchSuppliersFromLink(['S.K.R Medicos', 'Pak Medicine House', 'Other Supplier'], skrUrl),
+    Array.from(context.api.matchSuppliersFromLink(['S.K.R Medicos', 'Pak Medicine House', 'Other Supplier'], skrUrl)),
     ['S.K.R Medicos']
   );
   assert.deepEqual(
-    context.api.matchSuppliersFromLink(['S.K.R Medicos', 'Pak Medicine House', 'Other Supplier'], pakUrl),
+    Array.from(context.api.matchSuppliersFromLink(['S.K.R Medicos', 'Pak Medicine House', 'Other Supplier'], pakUrl)),
     ['Pak Medicine House']
   );
   assert.deepEqual(
-    context.api.matchSuppliersFromLink(['Pak Medicine'], pakUrl),
+    Array.from(context.api.matchSuppliersFromLink(['Pak Medicine'], pakUrl)),
     []
   );
 
