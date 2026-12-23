@@ -327,10 +327,22 @@ public final class MainActivity extends Activity {
             final Runnable cleanup = () -> {
                 if (!finished[0]) {
                     finished[0] = true;
+                    handler.removeCallbacksAndMessages(null);
                     capture.stopLoading();
+                    ViewGroup parent = (ViewGroup) capture.getParent();
+                    if (parent != null) parent.removeView(capture);
                     capture.destroy();
                 }
             };
+            capture.setAlpha(0.01f);
+            capture.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            ((ViewGroup) getWindow().getDecorView()).addView(capture, new ViewGroup.LayoutParams(1, 1));
+            handler.postDelayed(() -> {
+                if (!finished[0]) {
+                    sendTehseenError(reply, id, "Tehseen took too long to load. Please retry.");
+                    cleanup.run();
+                }
+            }, 60000);
             final Runnable[] poll = new Runnable[1];
             poll[0] = () -> {
                 if (finished[0]) return;
