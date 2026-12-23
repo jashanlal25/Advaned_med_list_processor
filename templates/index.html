@@ -1409,6 +1409,53 @@
             vendorLinkStatus.style.color = isError ? '#dc3545' : '#198754';
         }
 
+        // Tehseen returns HTTP 403 to the Vercel fetcher. The Android app
+        // captures its rendered medicine table locally through the native bridge.
+        const tehseenPending = new Map();
+        let tehseenSequence = 0;
+        const tehseenBridge = window.MedListNativeTehseen;
+        if (tehseenBridge && typeof tehseenBridge.postMessage === 'function') {
+            tehseenBridge.onmessage = function (event) {
+                let data;
+                try { data = JSON.parse(event.data); } catch (_) { return; }
+                const pending = tehseenPending.get(data.id);
+                if (!pending) return;
+                clearTimeout(pending.timer);
+                tehseenPending.delete(data.id);
+                if (data.error) pending.reject(new Error(data.error));
+                else if (typeof data.html === 'string' && Number(data.count) > 0)
+                    pending.resolve({html: data.html, count: Number(data.count)});
+                else pending.reject(new Error('Tehseen returned no medicine rows.'));
+            };
+        }
+        function isTehseenOfferUrl(raw) {
+            try {
+                const u = new URL(raw);
+                return u.protocol === 'https:' &&
+                    ['tehseentraders.com', 'www.tehseentraders.com'].includes(u.hostname.toLowerCase()) &&
+                    u.pathname === '/offer-upload/index.php' && !u.username && !u.password &&
+                    (!u.port || u.port === '443');
+            } catch (_) { return false; }
+        }
+        function captureTehseenOffer(raw) {
+            if (!isTehseenOfferUrl(raw)) return Promise.reject(new Error('Enter a valid secure Tehseen offer-upload link.'));
+            if (!tehseenBridge || typeof tehseenBridge.postMessage !== 'function')
+                return Promise.reject(new Error('Tehseen direct import requires the updated MedList Android app.'));
+            return new Promise((resolve, reject) => {
+                const id = 'tehseen-' + Date.now() + '-' + (++tehseenSequence);
+                const timer = setTimeout(() => {
+                    tehseenPending.delete(id);
+                    reject(new Error('Tehseen did not return its medicine table. Open the offer link in Chrome to confirm it is available, then retry.'));
+                }, 60000);
+                tehseenPending.set(id, {resolve, reject, timer});
+                try { tehseenBridge.postMessage(JSON.stringify({action:'capture', id, url:raw})); }
+                catch (_) {
+                    clearTimeout(timer); tehseenPending.delete(id);
+                    reject(new Error('Could not start Tehseen capture. Close and reopen MedList, then retry.'));
+                }
+            });
+        }
+
         async function fetchAndSaveVendorLink() {
             if (!standaloneMode || !window.SharedStore) return;
             const url = vendorOfferUrl.value.trim();
@@ -1418,29 +1465,30 @@
             }
             fetchVendorLinkBtn.disabled = true;
             fetchVendorLinkBtn.textContent = 'Fetching…';
-            setVendorLinkStatus('Downloading and checking the vendor offer…', false);
             try {
-                const response = await fetch('/fetch-vendor-link', {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({url: url}),
-                    cache: 'no-store'
-                });
-                if (!response.ok) {
-                    let message = 'Could not fetch this vendor link.';
-                    try {
-                        const data = await response.json();
-                        if (data && data.error) message = data.error;
-                    } catch (_) {}
-                    throw new Error(message);
+                let file;
+                if (isTehseenOfferUrl(url)) {
+                    setVendorLinkStatus('Opening Tehseen on this device and reading its medicine rows…', false);
+                    const captured = await captureTehseenOffer(url);
+                    if (!captured.html || !captured.count) throw new Error('No medicine rows were captured from Tehseen.');
+                    file = new File([captured.html], 'TEHSEEN_OFFER_' + Date.now() + '.HTM',
+                        {type:'text/html', lastModified:Date.now()});
+                } else {
+                    setVendorLinkStatus('Downloading and checking the Anas System offer…', false);
+                    const response = await fetch('/fetch-vendor-link', {
+                        method: 'POST', headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({url: url}), cache: 'no-store'
+                    });
+                    if (!response.ok) {
+                        let message = 'Could not fetch this vendor link.';
+                        try { const data = await response.json(); if (data && data.error) message = data.error; } catch (_) {}
+                        throw new Error(message);
+                    }
+                    const blob = await response.blob();
+                    if (!blob.size) throw new Error('The supplier returned an empty offer page.');
+                    const filename = response.headers.get('X-MedList-Filename') || 'ANAS_OFFER.HTM';
+                    file = new File([blob], filename, {type:'text/html', lastModified:0});
                 }
-                const blob = await response.blob();
-                if (!blob.size) throw new Error('The supplier returned an empty offer page.');
-                const filename = response.headers.get('X-MedList-Filename') || 'VENDOR_OFFER.HTM';
-                const file = new File([blob], filename, {
-                    type: 'text/html',
-                    lastModified: 0
-                });
                 const saved = await addFileToIndexBatch(file);
                 if (!saved) throw new Error('The six-file batch is full. Remove a file before importing another offer.');
                 vendorOfferUrl.value = '';
