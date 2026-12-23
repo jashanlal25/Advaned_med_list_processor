@@ -1061,6 +1061,16 @@
                         <button type="button" id="fetchVendorLinkBtn" style="padding:10px 14px; background:linear-gradient(135deg,#198754,#146c43); color:#fff; border:0; border-radius:7px; font-weight:600; cursor:pointer;">Fetch &amp; Save</button>
                     </div>
                     <div id="vendorLinkStatus" role="status" aria-live="polite" style="display:none; margin-top:8px; font-size:13px;"></div>
+                    <div id="tehseenSupplierChoice" style="display:none; margin-top:10px; padding:10px; border:1px solid var(--border-color); border-radius:8px;">
+                        <label for="tehseenSupplierSelect" style="display:block; margin-bottom:7px; color:var(--text-primary); font-weight:600;">Supplier not identified — select it to continue</label>
+                        <select id="tehseenSupplierSelect" style="width:100%; padding:10px; border:1px solid var(--border-color); border-radius:7px; background:var(--bg-card); color:var(--text-primary);">
+                            <option value="">Choose supplier</option>
+                            <option value="S.K.R Medicos">S.K.R Medicos</option>
+                            <option value="Pak Medicine House">Pak Medicine House</option>
+                            <option value="other">Other supplier…</option>
+                        </select>
+                        <input id="tehseenSupplierOther" type="text" maxlength="100" autocomplete="off" placeholder="Enter supplier name" style="display:none; width:100%; margin-top:8px; padding:10px; border:1px solid var(--border-color); border-radius:7px; background:var(--bg-card); color:var(--text-primary);">
+                    </div>
                 </div>
 
                 <div style="text-align: center; margin: 10px 0;">
@@ -1139,6 +1149,7 @@
     </div>
 
     <script src="{{ url_for('static', filename='shared-store.js') }}"></script>
+    <script src="{{ url_for('static', filename='tehseen-native-import.js') }}"></script>
     <script>
 
         let fileCount = 0;
@@ -1167,6 +1178,9 @@
         const vendorOfferUrl = document.getElementById('vendorOfferUrl');
         const fetchVendorLinkBtn = document.getElementById('fetchVendorLinkBtn');
         const vendorLinkStatus = document.getElementById('vendorLinkStatus');
+        const tehseenSupplierChoice = document.getElementById('tehseenSupplierChoice');
+        const tehseenSupplierSelect = document.getElementById('tehseenSupplierSelect');
+        const tehseenSupplierOther = document.getElementById('tehseenSupplierOther');
 
 
         // ---------------- Persistent 3-file Index batch (IndexedDB) ----------------
@@ -1191,7 +1205,7 @@
         // Detect supplier names without executing any uploaded JavaScript.
         // DOMParser keeps uploaded scripts inert; script text is inspected only for known metadata.
         function extractVendorNameFromText(text, isHtml, filename) {
-            const vendorTerms = ['medicos', 'medicose', 'medico', 'impex', 'pharma', 'pharmacy', 'dealer', 'medical', 'chemist', 'traders', 'distributor', 'distributors'];
+            const vendorTerms = ['medicos', 'medicose', 'medico', 'impex', 'pharma', 'pharmacy', 'dealer', 'medical', 'medicine house', 'chemist', 'traders', 'distributor', 'distributors'];
             const clean = value => String(value || '').replace(/\s+/g, ' ').trim();
             const looksLikeVendor = value => {
                 const candidate = clean(value);
@@ -1210,6 +1224,10 @@
 
             if (isHtml) {
                 const doc = new DOMParser().parseFromString(text, 'text/html');
+                // Tehseen supplier identity is stored as inert metadata by Med List.
+                // DOMParser reads it as text only; uploaded scripts are never executed.
+                const explicitSupplier = clean(doc.querySelector('meta[name="medlist-supplier"]')?.getAttribute('content'));
+                if (explicitSupplier) return explicitSupplier;
                 const headings = Array.from(doc.querySelectorAll('h1,h2,h3')).slice(0, 30);
                 for (const node of headings) {
                     const candidate = clean(node.textContent);
@@ -1409,6 +1427,29 @@
             vendorLinkStatus.style.color = isError ? '#dc3545' : '#198754';
         }
 
+        function attachTehseenSupplierMetadata(html, supplierName) {
+            const doc = new DOMParser().parseFromString(String(html || ''), 'text/html');
+            const meta = doc.createElement('meta');
+            meta.setAttribute('name', 'medlist-supplier');
+            meta.setAttribute('content', supplierName);
+            doc.head.appendChild(meta);
+            return '<!doctype html>' + doc.documentElement.outerHTML;
+        }
+
+        function clearTehseenSupplierChoice() {
+            tehseenSupplierChoice.style.display = 'none';
+            tehseenSupplierSelect.value = '';
+            tehseenSupplierOther.value = '';
+            tehseenSupplierOther.style.display = 'none';
+        }
+
+        tehseenSupplierSelect.addEventListener('change', function () {
+            const isOther = tehseenSupplierSelect.value === 'other';
+            tehseenSupplierOther.style.display = isOther ? 'block' : 'none';
+            if (isOther) tehseenSupplierOther.focus();
+        });
+        vendorOfferUrl.addEventListener('input', clearTehseenSupplierChoice);
+
         async function fetchAndSaveVendorLink() {
             if (!standaloneMode || !window.SharedStore) return;
             const url = vendorOfferUrl.value.trim();
@@ -1416,35 +1457,109 @@
                 setVendorLinkStatus('Paste a Tehseen Traders or Anas System offer link first.', true);
                 return;
             }
+
+            let capturedSupplier = '';
+            const isTehseenLink = window.MedListTehseenImport &&
+                window.MedListTehseenImport.isTehseenUrl(url);
+            if (isTehseenLink) {
+                const supplierMatches = window.MedListTehseenImport.matchSuppliersFromLink(
+                    ['S.K.R Medicos', 'Pak Medicine House'], url
+                );
+                if (supplierMatches.length === 1) {
+                    capturedSupplier = supplierMatches[0];
+                    clearTehseenSupplierChoice();
+                } else {
+                    tehseenSupplierChoice.style.display = 'block';
+                    if (tehseenSupplierSelect.value === 'other') {
+                        capturedSupplier = tehseenSupplierOther.value.replace(/\s+/g, ' ').trim().slice(0, 100);
+                    } else {
+                        capturedSupplier = tehseenSupplierSelect.value;
+                    }
+                    if (!capturedSupplier || capturedSupplier === 'other') {
+                        setVendorLinkStatus(
+                            supplierMatches.length > 1
+                                ? 'More than one supplier matched this link. Select the correct supplier below, then tap Fetch & Save again.'
+                                : 'This link does not identify a known supplier. Select the supplier below, then tap Fetch & Save again.',
+                            true
+                        );
+                        return;
+                    }
+                }
+            }
+
             fetchVendorLinkBtn.disabled = true;
             fetchVendorLinkBtn.textContent = 'Fetching…';
             setVendorLinkStatus('Downloading and checking the vendor offer…', false);
             try {
-                const response = await fetch('/fetch-vendor-link', {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({url: url}),
-                    cache: 'no-store'
-                });
-                if (!response.ok) {
-                    let message = 'Could not fetch this vendor link.';
-                    try {
-                        const data = await response.json();
-                        if (data && data.error) message = data.error;
-                    } catch (_) {}
-                    throw new Error(message);
+                let blob;
+                let filename;
+                let capturedCount = 0;
+
+                if (window.MedListTehseenImport && window.MedListTehseenImport.isTehseenUrl(url)) {
+                    // Tehseen rejects the server-side request with HTTP 403.
+                    // In the Med List Android app, read the rendered table through
+                    // its isolated WebView bridge, then feed the captured HTML into
+                    // the same IndexedDB batch and Process workflow as uploaded files.
+                    setVendorLinkStatus('Opening Tehseen and reading its medicine rows on this device…', false);
+                    const captured = await window.MedListTehseenImport.capture(url);
+                    if (!captured || !captured.html || !Number(captured.count)) {
+                        throw new Error('Tehseen returned no medicine rows. Please check the offer link and retry.');
+                    }
+                    if (!capturedSupplier) throw new Error('Please select the supplier before importing this Tehseen link.');
+                    blob = new Blob(
+                        [attachTehseenSupplierMetadata(captured.html, capturedSupplier)],
+                        {type: 'text/html;charset=utf-8'}
+                    );
+                    const safeSupplier = capturedSupplier
+                        .replace(/[\\/:*?"<>|\u0000-\u001F]/g, ' ')
+                        .replace(/\s+/g, ' ').trim().slice(0, 100);
+                    if (!safeSupplier) throw new Error('Enter a valid supplier name and retry.');
+                    filename = safeSupplier + '.HTM';
+                    capturedCount = Number(captured.count);
+                } else {
+                    const response = await fetch('/fetch-vendor-link', {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({url: url}),
+                        cache: 'no-store'
+                    });
+                    if (!response.ok) {
+                        let message = 'Could not fetch this vendor link.';
+                        try {
+                            const data = await response.json();
+                            if (data && data.error) message = data.error;
+                        } catch (_) {}
+                        throw new Error(message);
+                    }
+                    blob = await response.blob();
+                    filename = response.headers.get('X-MedList-Filename') || 'VENDOR_OFFER.HTM';
                 }
-                const blob = await response.blob();
-                if (!blob.size) throw new Error('The supplier returned an empty offer page.');
-                const filename = response.headers.get('X-MedList-Filename') || 'VENDOR_OFFER.HTM';
-                const file = new File([blob], filename, {
+
+                if (!blob || !blob.size) throw new Error('The supplier returned an empty offer page.');
+                // Stable content-derived lastModified lets the existing duplicate
+                // guard recognise identical downloads, while changed offers with
+                // the same filename and byte length can still be saved.
+                const textContent = await blob.text();
+                let fingerprint = 2166136261;
+                for (let i = 0; i < textContent.length; i++) {
+                    fingerprint ^= textContent.charCodeAt(i);
+                    fingerprint = Math.imul(fingerprint, 16777619);
+                }
+                const file = new File([textContent], filename, {
                     type: 'text/html',
-                    lastModified: 0
+                    lastModified: fingerprint >>> 0
                 });
                 const saved = await addFileToIndexBatch(file);
                 if (!saved) throw new Error('The six-file batch is full. Remove a file before importing another offer.');
                 vendorOfferUrl.value = '';
-                setVendorLinkStatus('Offer saved in Files ready. You can now press Process.', false);
+                clearTehseenSupplierChoice();
+                setVendorLinkStatus(
+                    capturedCount
+                        ? 'Captured ' + capturedCount + ' Tehseen medicine rows for ' + capturedSupplier
+                            + ' and saved the offer in Files ready. You can now press Process.'
+                        : 'Offer saved in Files ready. You can now press Process.',
+                    false
+                );
             } catch (error) {
                 setVendorLinkStatus(error && error.message ? error.message : 'Could not import this vendor link.', true);
             } finally {

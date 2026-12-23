@@ -2,11 +2,12 @@ name: Python tests
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, feature/pwa-vendor-link-import]
   push:
     branches:
       - main
       - feature/pwa-vendor-link-import
+      - fix/tehseen-test-preview-web-flow
 
 jobs:
   tests:
@@ -23,4 +24,6 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt pytest
       - name: Run test suite
-        run: python -m pytest -q
+        run: |
+          python -m pytest -q
+          node tests/tehseen-native-import.test.cjs
