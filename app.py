@@ -426,14 +426,23 @@ def _download_vendor_offer(url):
         finally:
             connection.close()
 
-        soup = BeautifulSoup(html.decode('utf-8', errors='replace'), 'html.parser')
+        # Anas System may serve a SHOWCASE wrapper whose medicine rows are
+        # encoded in an inline script and inserted into itemsBody by JavaScript.
+        # Decode only the known data format; never execute supplier JavaScript.
+        from supplier_showcase import decode_showcase_html
+        decoded_html = decode_showcase_html(html.decode('utf-8', errors='replace'))
+        if not decoded_html.rstrip().lower().endswith('</html>'):
+            raise ValueError('The supplier page is incomplete. Ask for a fresh offer link.')
+        soup = BeautifulSoup(decoded_html, 'html.parser')
         table = soup.find('tbody', id=table_id)
         rows = table.find_all('tr', class_=row_class, recursive=False) if table else []
         if not rows:
-            raise ValueError('No medicine rows were found. The vendor may have changed its offer page or the link may have expired.')
+            raise ValueError('No medicine rows were found in the supplier offer. Ask for a fresh link or contact the vendor.')
         safe_token = re.sub(r'[^A-Za-z0-9_-]', '', token)[:80]
         filename = f'{provider.upper()}_{safe_token}.HTM'
-        return html, filename
+        # Save the decoded, inert HTML so the existing Process workflow sees
+        # the same medicine rows that Billmate Inventory import reads.
+        return decoded_html.encode('utf-8'), filename
     except ValueError:
         raise
     except Exception:
