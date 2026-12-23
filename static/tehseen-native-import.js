@@ -47,6 +47,23 @@
     return Boolean(parseTehseenUrl(raw));
   }
 
+  function matchSuppliersFromLink(supplierNames, raw) {
+    const parsed = parseTehseenUrl(raw);
+    if (!parsed || !Array.isArray(supplierNames)) return [];
+    const normalize = value => String(value || '').normalize('NFKC').toLocaleLowerCase()
+      .replace(/&amp;/g, '&').replace(/[^a-z0-9]+/g, '');
+    const segments = parsed.token.split('-').map(normalize);
+    return [...new Set(supplierNames.filter(name => {
+      const key = normalize(name);
+      if (!key) return false;
+      return segments.some(segment => {
+        if (segment === key) return true;
+        const suffix = segment.slice(key.length);
+        return segment.startsWith(key) && suffix.length > 0 && suffix[0] >= '0' && suffix[0] <= '9';
+      });
+    }))];
+  }
+
   function capture(raw) {
     const parsed = parseTehseenUrl(raw);
     if (!parsed) return Promise.reject(new Error('Paste a valid secure Tehseen Traders offer link.'));
@@ -77,5 +94,5 @@
     });
   }
 
-  root.MedListTehseenImport = { isTehseenUrl, capture };
+  root.MedListTehseenImport = { isTehseenUrl, capture, matchSuppliersFromLink };
 })(window);
