@@ -287,13 +287,13 @@ public final class MainActivity extends Activity {
     }
 
     private void captureTehseen(String rawMessage, androidx.webkit.JavaScriptReplyProxy reply) {
-        final JSONObject request;
         final String id;
         final String target;
+        String requestId = "";
         try {
-            request = new JSONObject(rawMessage);
+            JSONObject request = new JSONObject(rawMessage);
             if (!"capture".equals(request.getString("action"))) throw new IOException("Unknown Tehseen action.");
-            id = request.getString("id");
+            requestId = request.getString("id");
             target = request.getString("url");
             java.net.URI uri = new java.net.URI(target);
             String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
@@ -303,12 +303,11 @@ public final class MainActivity extends Activity {
                 uri.getRawUserInfo() != null || (uri.getPort() != -1 && uri.getPort() != 443))
                 throw new IOException("Use the secure Tehseen offer-upload link.");
         } catch (Exception e) {
-            JSONObject error = new JSONObject();
-            try { error.put("id", ""); error.put("error", "Invalid Tehseen offer link."); } catch (JSONException ignored) {}
-            reply.postMessage(error.toString());
+            sendTehseenError(reply, requestId, "Invalid Tehseen offer link.");
             return;
         }
 
+        final String captureId = requestId;
         runOnUiThread(() -> {
             final WebView capture = new WebView(this);
             WebSettings settings = capture.getSettings();
@@ -339,7 +338,7 @@ public final class MainActivity extends Activity {
             ((ViewGroup) getWindow().getDecorView()).addView(capture, new ViewGroup.LayoutParams(1, 1));
             handler.postDelayed(() -> {
                 if (!finished[0]) {
-                    sendTehseenError(reply, id, "Tehseen took too long to load. Please retry.");
+                    sendTehseenError(reply, captureId, "Tehseen took too long to load. Please retry.");
                     cleanup.run();
                 }
             }, 60000);
@@ -347,8 +346,8 @@ public final class MainActivity extends Activity {
             poll[0] = () -> {
                 if (finished[0]) return;
                 if (++attempts[0] > 60) {
-                    sendTehseenError(reply, id, "Tehseen did not load its medicine table. Check the link and try again.");
-                    cleanup[0].run();
+                    sendTehseenError(reply, captureId, "Tehseen did not load its medicine table. Check the link and try again.");
+                    cleanup.run();
                     return;
                 }
                 String script = "(function(){try{var rows=Array.from(document.querySelectorAll('tr.item')).filter(function(r){var c=r.querySelectorAll('td');return c.length>=6&&(c[1].textContent||'').trim();});"
@@ -365,12 +364,12 @@ public final class MainActivity extends Activity {
                         String html = data.optString("html", "");
                         if (count > 0 && !html.isEmpty() && html.length() <= 12 * 1024 * 1024) {
                             JSONObject response = new JSONObject();
-                            response.put("id", id); response.put("count", count); response.put("html", html);
+                            response.put("captureId", captureId); response.put("count", count); response.put("html", html);
                             reply.postMessage(response.toString());
-                            cleanup[0].run();
+                            cleanup.run();
                         } else if (data.optBoolean("error")) {
-                            sendTehseenError(reply, id, "Could not read the Tehseen offer table.");
-                            cleanup[0].run();
+                            sendTehseenError(reply, captureId, "Could not read the Tehseen offer table.");
+                            cleanup.run();
                         } else handler.postDelayed(poll[0], 750);
                     } catch (Exception e) {
                         handler.postDelayed(poll[0], 750);
@@ -383,12 +382,12 @@ public final class MainActivity extends Activity {
                         java.net.URI current = new java.net.URI(url);
                         String host = current.getHost() == null ? "" : current.getHost().toLowerCase(Locale.ROOT);
                         if (!("tehseentraders.com".equals(host) || "www.tehseentraders.com".equals(host))) {
-                            sendTehseenError(reply, id, "Tehseen redirected to an unsupported website.");
-                            cleanup[0].run();
+                            sendTehseenError(reply, captureId, "Tehseen redirected to an unsupported website.");
+                            cleanup.run();
                         }
                     } catch (Exception e) {
-                        sendTehseenError(reply, id, "Tehseen returned an invalid page address.");
-                        cleanup[0].run();
+                        sendTehseenError(reply, captureId, "Tehseen returned an invalid page address.");
+                        cleanup.run();
                     }
                 }
                 @Override public void onPageFinished(WebView view, String url) {
@@ -396,8 +395,8 @@ public final class MainActivity extends Activity {
                 }
                 @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                     if (request.isForMainFrame() && !finished[0]) {
-                        sendTehseenError(reply, id, "Tehseen page could not load on this device.");
-                        cleanup[0].run();
+                        sendTehseenError(reply, captureId, "Tehseen page could not load on this device.");
+                        cleanup.run();
                     }
                 }
             });
