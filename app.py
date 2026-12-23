@@ -1,4 +1,4 @@
-from flask import Flask, render_template, request, send_file, jsonify, redirect, session
+from flask import Flask, render_template, request, send_file, jsonify, redirect, session, Response
 from werkzeug.utils import secure_filename
 import os
 import io
@@ -67,8 +67,33 @@ app = Flask(__name__, static_folder=os.path.join(os.path.dirname(os.path.abspath
 app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024  # 16MB max file size
 app.secret_key = os.environ.get('SECRET_KEY') or secrets.token_hex(32)
 
+# The neutral trial alias is an order-PDF endpoint, not another app entry point.
+PDF_PUBLIC_HOST = 'q7m4x9p2.vercel.app'
+PDF_PUBLIC_ORIGIN = 'https://' + PDF_PUBLIC_HOST
+
+@app.before_request
+def restrict_neutral_pdf_host():
+    hostname = request.host.split(':', 1)[0].lower().rstrip('.')
+    if hostname == PDF_PUBLIC_HOST:
+        if request.path != '/order/pdf' or request.method != 'POST':
+            return Response('Not Found', status=404, mimetype='text/plain',
+                            headers={'Cache-Control': 'no-store'})
+
+
 from chatbot_bp import chatbot_bp
 app.register_blueprint(chatbot_bp)
+
+from android_download import android_download
+app.register_blueprint(android_download)
+
+from order_pdf import order_pdf
+app.register_blueprint(order_pdf)
+
+@app.route('/html_file_logos/<path:filename>')
+def html_file_logo(filename):
+    """Serve bundled MedList logo assets used by the shared web/APK header."""
+    from flask import send_from_directory
+    return send_from_directory(os.path.join(app.root_path, 'html_file_logos'), filename)
 
 
 @app.after_request
@@ -137,6 +162,8 @@ def process_htm_content(html_content, decrease_value=1, stock_format=False, new_
     results = []
 
     if new_format:
+        from encoded_rows import decode_item_rows
+        decode_item_rows(soup)
         # New format: <tr class="item-row"> with data-disc/data-bonus attributes .main
         items = soup.find_all("tr", class_="item-row")
         for item in items:
@@ -148,7 +175,7 @@ def process_htm_content(html_content, decrease_value=1, stock_format=False, new_
             name_td = item.find("td", class_="cell-name")
             medicine_name = (name_td.text.strip() if name_td else columns[1].text.strip()).title()
 
-            # Prefer data-disc attribute; fall back to data-bonus if disc is 0
+            # Prefer an explicit data-disc value (including zero); use bonus only when discount is absent
             disc_attr = item.get("data-disc", "").strip()
             disc_suffix_attr = item.get("data-disc-suffix", "").strip()
             bonus_attr = item.get("data-bonus", "").strip()
@@ -165,9 +192,11 @@ def process_htm_content(html_content, decrease_value=1, stock_format=False, new_
             if disc_suffix_attr and len(disc_suffix_attr) == 1 and disc_suffix_attr in '.,;:':
                 original_end_mark = disc_suffix_attr
 
-            if disc_num > 0:
-                disc_num -= decrease_value
-                disc_num = max(disc_num, 0)
+            # NET-priced offers keep their original discount, including 0.00%.
+            net_offer = bool(re.search(r'\d\s*NET\b', bonus_attr, re.IGNORECASE))
+            if disc_attr:
+                if not net_offer:
+                    disc_num -= decrease_value
 
                 # Apply ending mark based on user selection
                 if discount_end_mark == 'keep':
@@ -240,9 +269,8 @@ def process_htm_content(html_content, decrease_value=1, stock_format=False, new_
                             if tax_index is not None and tax_index < len(columns)
                             else "0.00")
 
-                # Check if discount is 0.00% and get bonus rate if available
-                if discount_rate == "0.00%" and len(columns) >= 5:
-                    discount_rate = columns[4].text.strip()
+                # A NET amount in the bonus column exempts this item from discount reduction.
+                net_offer = bool(re.search(r'\d\s*NET\b', bonus_text, re.IGNORECASE))
 
                 # Extract numeric part and any additional separators
                 original_discount = discount_rate
@@ -260,8 +288,8 @@ def process_htm_content(html_content, decrease_value=1, stock_format=False, new_
 
                     try:
                         rate_value = float(num_part.strip('%'))
-                        rate_value -= decrease_value
-                        rate_value = max(rate_value, 0)
+                        if not net_offer:
+                            rate_value -= decrease_value
 
                         # Apply ending mark based on user selection
                         if discount_end_mark == 'keep':
@@ -280,15 +308,8 @@ def process_htm_content(html_content, decrease_value=1, stock_format=False, new_
                         discount_rate = original_discount
                 else:
                     # No percentage found, treat as special case (like TP, NET, etc.)
-                    try:
-                        # Check if it's a numeric value without %
-                        rate_value = float(original_discount)
-                        rate_value -= decrease_value
-                        rate_value = max(rate_value, 0)
-                        discount_rate = f"{rate_value:.2f}"  # No % since original had none
-                    except ValueError:
-                        # Keep original value if it's not numeric
-                        discount_rate = original_discount
+                    # Non-percentage values (NET, TP, plain amounts) are never discounted.
+                    discount_rate = original_discount
 
                 results.append({
                     'name': medicine_name,
@@ -342,6 +363,99 @@ def share():
     if request.method == 'POST':
         return share_target()
     return redirect('/?shared=true')
+
+
+# Supplier offer links are deliberately restricted to known vendor hosts and URL shapes.
+# The vendor HTML is downloaded as data only; no supplier JavaScript is executed.
+def _download_vendor_offer(url):
+    from http.client import HTTPSConnection, HTTPException
+    from urllib.parse import urlsplit, parse_qs
+
+    try:
+        parsed = urlsplit((url or '').strip())
+        host = (parsed.hostname or '').lower().rstrip('.')
+        if (parsed.scheme != 'https' or parsed.username or parsed.password
+                or parsed.fragment or (parsed.port not in (None, 443))):
+            raise ValueError('Use a secure HTTPS offer link from Tehseen Traders or Anas System.')
+
+        path = parsed.path or '/'
+        query = parsed.query
+        if host in ('tehseentraders.com', 'www.tehseentraders.com'):
+            values = parse_qs(query, keep_blank_values=True)
+            token = values.get('open', [''])[0]
+            if (path != '/offer-upload/index.php' or len(values) != 1
+                    or len(values.get('open', [])) != 1
+                    or not re.fullmatch(r'u-[A-Za-z0-9_-]{8,200}', token)):
+                raise ValueError('This is not a valid Tehseen Traders offer link.')
+            provider, table_id, row_class = 'tehseen', 'myTable', 'item'
+        elif host == 'anassystem.com':
+            token = path.rsplit('/', 1)[-1]
+            if (not re.fullmatch(r'/dotnetclients/s/[A-Za-z0-9_-]{8,128}', path)
+                    or query):
+                raise ValueError('This is not a valid Anas System offer link.')
+            provider, table_id, row_class = 'anas', 'itemsBody', 'item-row'
+        elif host == 'anas-system.com':
+            if (not re.fullmatch(r'/clients/view/[0-9]{1,20}/[A-Fa-f0-9]{32}', path)
+                    or not re.fullmatch(r'expires=[0-9]{1,12}', query)):
+                raise ValueError('This is not a valid Anas System offer link.')
+            token = path.rsplit('/', 1)[-1]
+            provider, table_id, row_class = 'anas', 'itemsBody', 'item-row'
+        else:
+            raise ValueError('Only Tehseen Traders and Anas System offer links are supported.')
+
+        limit = 8 * 1024 * 1024
+        connection = HTTPSConnection(host, timeout=20)
+        try:
+            request_path = path + (('?' + query) if query else '')
+            connection.request('GET', request_path, headers={
+                'User-Agent': 'Mozilla/5.0 (compatible; MedList Offer Import)',
+                'Accept': 'text/html',
+            })
+            with connection.getresponse() as response:
+                if response.status in (301, 302, 303, 307, 308):
+                    raise ValueError('The supplier redirected this link. Ask for a fresh direct offer link.')
+                if response.status in (401, 403, 404, 410):
+                    raise ValueError('The supplier link is unavailable or has expired. Ask for a fresh link.')
+                if response.status != 200 or response.headers.get_content_type() != 'text/html':
+                    raise ValueError('The supplier link did not return an HTML offer page.')
+                html = response.read(limit + 1)
+                if len(html) > limit:
+                    raise ValueError('The supplier offer page exceeds the 8 MB limit.')
+        except (OSError, HTTPException):
+            raise ValueError('Could not download the supplier offer. Check your connection and try again.') from None
+        finally:
+            connection.close()
+
+        soup = BeautifulSoup(html.decode('utf-8', errors='replace'), 'html.parser')
+        table = soup.find('tbody', id=table_id)
+        rows = table.find_all('tr', class_=row_class, recursive=False) if table else []
+        if not rows:
+            raise ValueError('No medicine rows were found. The vendor may have changed its offer page or the link may have expired.')
+        safe_token = re.sub(r'[^A-Za-z0-9_-]', '', token)[:80]
+        filename = f'{provider.upper()}_{safe_token}.HTM'
+        return html, filename
+    except ValueError:
+        raise
+    except Exception:
+        raise ValueError('Could not read this supplier offer link. Please check the link and try again.') from None
+
+
+@app.route('/fetch-vendor-link', methods=['POST'])
+def fetch_vendor_link():
+    payload = request.get_json(silent=True) or {}
+    url = payload.get('url', '')
+    if not isinstance(url, str) or not url.strip() or len(url) > 2048:
+        return jsonify({'error': 'Paste a valid supplier offer link.'}), 400
+    try:
+        html, filename = _download_vendor_offer(url)
+    except ValueError as error:
+        return jsonify({'error': str(error)}), 400
+    response = send_file(io.BytesIO(html), mimetype='text/html',
+                         as_attachment=True, download_name=filename,
+                         max_age=0)
+    response.headers['Cache-Control'] = 'no-store'
+    response.headers['X-MedList-Filename'] = filename
+    return response
 
 @app.route('/upload', methods=['POST'])
 def upload_file():
@@ -597,24 +711,17 @@ def deduplicate_items(text_content):
     output_lines = [best_items[name][1] for name in order]
     output_text = '\n'.join(output_lines)
 
-    # Build output for removed items - CLEAN FORMAT BY DEFAULT
+    # Subtract only the kept occurrences, not every line with equal text.
+    # Identical extra copies are removed items too and must remain restorable.
+    kept_remaining = {}
+    for line in output_lines:
+        kept_remaining[line] = kept_remaining.get(line, 0) + 1
     removed_lines = []
     for item_name, discount, line in all_items:
-        normalized = normalize_name(item_name)
-        # Find which canonical name this belongs to
-        canonical_name = None
-        for existing_norm, existing_canonical in name_groups.items():
-            if normalized == existing_norm or quick_match(normalized, existing_norm):
-                canonical_name = existing_canonical
-                break
-
-        # Check if this line was kept or removed
-        if canonical_name in best_items:
-            kept_line = best_items[canonical_name][1]
-            if line != kept_line:
-                # Clean the removed line - remove extra spaces
-                cleaned = clean_removed_line(line)
-                removed_lines.append(cleaned)
+        if kept_remaining.get(line, 0):
+            kept_remaining[line] -= 1
+        else:
+            removed_lines.append(clean_removed_line(line))
 
     removed_text = '\n'.join(removed_lines)
 
@@ -1114,15 +1221,22 @@ def _generate_html_inner():
     # Sanitise inputs that get embedded into generated HTML/JS
     list_no = re.sub(r'[^A-Za-z0-9\-_]', '', request.form.get('list_no', '000001'))[:20] or '000001'
     list_date = request.form.get('list_date', None)
-    title = re.sub(r'[<>"\'&]', '', request.form.get('title', 'S.S.D PHARMA'))[:80] or 'S.S.D PHARMA'
+    title = re.sub(r'[<>"\'&]', '', request.form.get('title', '')).strip()[:80]
     whatsapp_number = request.form.get('whatsapp_number', '923337068868')
     message = re.sub(r'<[^>]*>', '', request.form.get('message', ''))[:500]
     list_type = request.form.get('list_type', 'M')
     if list_type not in ('M', 'C'):
         list_type = 'M'
     output_format = request.form.get('output_format', 'old').lower()
-    if output_format not in ('old', 'new', 'both'):
+    if output_format not in ('old', 'new', 'fresh', 'both'):
         output_format = 'old'
+    fresh_theme = request.form.get('fresh_theme', '').strip().lower()
+    allowed_fresh_themes = {
+        'sapphire', 'emerald', 'amethyst', 'rose', 'sandstone', 'lagoon',
+        'cherry blossom', 'sunset', 'citrine', 'pistachio', 'indigo', 'ruby', 'graphite', 'grey', 'black'
+    }
+    if fresh_theme not in allowed_fresh_themes:
+        fresh_theme = ''
     sort_order = request.form.get('sort_order', 'alpha')
     if sort_order not in ('alpha', 'net_then_discount'):
         sort_order = 'alpha'
@@ -1181,9 +1295,11 @@ def _generate_html_inner():
         })
         response_payload['old_filename'] = old_filename
         response_payload['old_token'] = old_token
+        response_payload['old_file'] = _browser_result_payload(html_old)
 
     # ---- NEW format ----
-    if output_format in ('new', 'both'):
+    if output_format in ('new', 'fresh', 'both'):
+        result_kind = 'fresh' if output_format == 'fresh' else 'new'
         if not os.path.exists(template_path_new):
             return jsonify({'error': 'New-format template file not found'}), 500
         items_extended = parse_text_content_extended(text_content)
@@ -1197,22 +1313,42 @@ def _generate_html_inner():
             }), 400
         html_new, err_new = generate_html_new_format(
             template_path_new, items_extended, list_no, list_date, title, whatsapp_number, message,
-            logo_data_url=logo_data_url or '', sort_order=sort_order
+            logo_data_url=logo_data_url or '', sort_order=sort_order,
+            fresh_format=output_format == 'fresh',
+            pdf_url=PDF_PUBLIC_ORIGIN + '/order/pdf' if output_format == 'fresh' else '',
+            default_theme=fresh_theme if output_format == 'fresh' else ''
         )
         if err_new:
             return jsonify({'error': err_new}), 500
-        new_filename = f"{title_prefix}_{list_type}{list_no}_new.htm"
+        new_filename = f"{title_prefix}_{list_type}{list_no}_{result_kind}.htm"
         new_token = _store_result({
             'content': html_new, 'filename': new_filename, 'count': len(items_extended),
         })
-        response_payload['new_filename'] = new_filename
-        response_payload['new_token'] = new_token
+        response_payload[f'{result_kind}_filename'] = new_filename
+        response_payload[f'{result_kind}_token'] = new_token
+        response_payload[f'{result_kind}_file'] = _browser_result_payload(html_new)
 
     response_payload['filename'] = (
         response_payload.get('old_filename') or response_payload.get('new_filename')
+        or response_payload.get('fresh_filename')
     )
     response_payload['message'] = f'Generated {output_format} format with {len(data_items)} items'
     return jsonify(response_payload)
+
+def _browser_result_payload(html):
+    """Return the generated bytes with the generation response.
+
+    Vercel instances do not share process memory, so a later token download can
+    hit another instance. Compress large HTML before including it in the same
+    response; the client keeps it in memory for save, preview and sharing.
+    """
+    import base64 as _base64
+    import gzip as _gzip
+    data = html.encode('utf-8')
+    if len(data) <= 512 * 1024:
+        return {'encoding': 'utf8', 'data': html}
+    return {'encoding': 'gzip-base64', 'data': _base64.b64encode(_gzip.compress(data, compresslevel=6)).decode('ascii')}
+
 
 def _send_html_payload():
     data = _get_result(request.args.get('token', ''))
