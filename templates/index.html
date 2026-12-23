@@ -1192,7 +1192,7 @@
         // Detect supplier names without executing any uploaded JavaScript.
         // DOMParser keeps uploaded scripts inert; script text is inspected only for known metadata.
         function extractVendorNameFromText(text, isHtml, filename) {
-            const vendorTerms = ['medicos', 'medicose', 'medico', 'impex', 'pharma', 'pharmacy', 'dealer', 'medical', 'chemist', 'traders', 'distributor', 'distributors'];
+            const vendorTerms = ['medicos', 'medicose', 'medico', 'impex', 'pharma', 'pharmacy', 'dealer', 'medical', 'medicine house', 'chemist', 'traders', 'distributor', 'distributors'];
             const clean = value => String(value || '').replace(/\s+/g, ' ').trim();
             const looksLikeVendor = value => {
                 const candidate = clean(value);
@@ -1424,6 +1424,7 @@
                 let blob;
                 let filename;
                 let capturedCount = 0;
+                let capturedSupplier = '';
 
                 if (window.MedListTehseenImport && window.MedListTehseenImport.isTehseenUrl(url)) {
                     // Tehseen rejects the server-side request with HTTP 403.
@@ -1438,7 +1439,13 @@
                     blob = new Blob([captured.html], {type: 'text/html;charset=utf-8'});
                     const token = new URL(url).searchParams.get('open') || 'offer';
                     const safeToken = token.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 80);
-                    filename = 'TEHSEEN_' + (safeToken || 'OFFER') + '.HTM';
+                    const supplierMatches = window.MedListTehseenImport.matchSuppliersFromLink(
+                        ['S.K.R Medicos', 'Pak Medicine House'], url
+                    );
+                    capturedSupplier = supplierMatches.length === 1 ? supplierMatches[0] : '';
+                    filename = capturedSupplier
+                        ? capturedSupplier + '.HTM'
+                        : 'TEHSEEN_' + (safeToken || 'OFFER') + '.HTM';
                     capturedCount = Number(captured.count);
                 } else {
                     const response = await fetch('/fetch-vendor-link', {
@@ -1478,7 +1485,9 @@
                 vendorOfferUrl.value = '';
                 setVendorLinkStatus(
                     capturedCount
-                        ? 'Captured ' + capturedCount + ' Tehseen medicine rows and saved the offer in Files ready. You can now press Process.'
+                        ? 'Captured ' + capturedCount + ' Tehseen medicine rows'
+                            + (capturedSupplier ? ' for ' + capturedSupplier : '')
+                            + ' and saved the offer in Files ready. You can now press Process.'
                         : 'Offer saved in Files ready. You can now press Process.',
                     false
                 );
