@@ -2,11 +2,12 @@ name: Python tests
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, feature/pwa-vendor-link-import]
   push:
     branches:
       - main
       - feature/pwa-vendor-link-import
+      - fix/tehseen-test-preview-web-flow
 
 jobs:
   tests:
