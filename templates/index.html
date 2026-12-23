@@ -1054,6 +1054,15 @@
                 </div>
                 <div id="fileName" class="file-name" style="display: none;"></div>
 
+                <div id="vendorLinkImport" style="display:none; margin:14px 0; padding:14px; border:1px solid var(--border-color); border-radius:10px; background:var(--input-bg);">
+                    <label for="vendorOfferUrl" style="display:block; margin-bottom:8px; color:var(--text-primary); font-weight:600;">🔗 Import vendor list from link</label>
+                    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                        <input type="url" id="vendorOfferUrl" placeholder="Paste Tehseen Traders or Anas System link" autocomplete="off" inputmode="url" style="flex:1; min-width:0; padding:11px; border:1px solid var(--border-color); border-radius:7px; background:var(--bg-card); color:var(--text-primary);">
+                        <button type="button" id="fetchVendorLinkBtn" style="padding:10px 14px; background:linear-gradient(135deg,#198754,#146c43); color:#fff; border:0; border-radius:7px; font-weight:600; cursor:pointer;">Fetch &amp; Save</button>
+                    </div>
+                    <div id="vendorLinkStatus" role="status" aria-live="polite" style="display:none; margin-top:8px; font-size:13px;"></div>
+                </div>
+
                 <div style="text-align: center; margin: 10px 0;">
                     <button type="button" id="pasteToggleBtn" onclick="togglePasteArea()" style="padding:8px 16px; background:linear-gradient(135deg,#6f42c1,#5a32a3); color:white; border:none; border-radius:6px; font-size:13px; cursor:pointer;">📋 Paste Text</button>
                     <span id="pasteRowCount" style="display:none; margin-left:10px; font-size:13px; color:var(--text-secondary); font-weight:600;"></span>
@@ -1154,6 +1163,11 @@
         const processBtn = document.getElementById('processBtn');
         const fileCounter = document.getElementById('fileCounter');
         const pasteArea = document.getElementById('pasteArea');
+        const vendorLinkImport = document.getElementById('vendorLinkImport');
+        const vendorOfferUrl = document.getElementById('vendorOfferUrl');
+        const fetchVendorLinkBtn = document.getElementById('fetchVendorLinkBtn');
+        const vendorLinkStatus = document.getElementById('vendorLinkStatus');
+
 
         // ---------------- Persistent 3-file Index batch (IndexedDB) ----------------
         // Manual and WhatsApp-shared files live in ONE batch, max 3, persisted
@@ -1384,6 +1398,68 @@
             }
         });
 
+        // Link importing is intentionally available only inside the installed PWA.
+        if (standaloneMode && vendorLinkImport) {
+            vendorLinkImport.style.display = 'block';
+        }
+
+        function setVendorLinkStatus(message, isError) {
+            vendorLinkStatus.textContent = message;
+            vendorLinkStatus.style.display = message ? 'block' : 'none';
+            vendorLinkStatus.style.color = isError ? '#dc3545' : '#198754';
+        }
+
+        async function fetchAndSaveVendorLink() {
+            if (!standaloneMode || !window.SharedStore) return;
+            const url = vendorOfferUrl.value.trim();
+            if (!url) {
+                setVendorLinkStatus('Paste a Tehseen Traders or Anas System offer link first.', true);
+                return;
+            }
+            fetchVendorLinkBtn.disabled = true;
+            fetchVendorLinkBtn.textContent = 'Fetching…';
+            setVendorLinkStatus('Downloading and checking the vendor offer…', false);
+            try {
+                const response = await fetch('/fetch-vendor-link', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({url: url}),
+                    cache: 'no-store'
+                });
+                if (!response.ok) {
+                    let message = 'Could not fetch this vendor link.';
+                    try {
+                        const data = await response.json();
+                        if (data && data.error) message = data.error;
+                    } catch (_) {}
+                    throw new Error(message);
+                }
+                const blob = await response.blob();
+                if (!blob.size) throw new Error('The supplier returned an empty offer page.');
+                const filename = response.headers.get('X-MedList-Filename') || 'VENDOR_OFFER.HTM';
+                const file = new File([blob], filename, {
+                    type: 'text/html',
+                    lastModified: 0
+                });
+                const saved = await addFileToIndexBatch(file);
+                if (!saved) throw new Error('The six-file batch is full. Remove a file before importing another offer.');
+                vendorOfferUrl.value = '';
+                setVendorLinkStatus('Offer saved in Files ready. You can now press Process.', false);
+            } catch (error) {
+                setVendorLinkStatus(error && error.message ? error.message : 'Could not import this vendor link.', true);
+            } finally {
+                fetchVendorLinkBtn.disabled = false;
+                fetchVendorLinkBtn.textContent = 'Fetch & Save';
+            }
+        }
+
+        if (fetchVendorLinkBtn) {
+            fetchVendorLinkBtn.addEventListener('click', fetchAndSaveVendorLink);
+            vendorOfferUrl.addEventListener('keydown', function (event) {
+                if (event.key === 'Enter') fetchAndSaveVendorLink();
+            });
+        }
+
         // Handle file selection
         // ADD a new file to the persistent batch. Only used for genuinely NEW
         // files (manual selection / WhatsApp adoption via the chooser) — never
@@ -1402,7 +1478,7 @@
             });
             if (duplicate) {
                 refreshBatch();
-                return;
+                return true;
             }
 
             const ext = (file.name.match(/\.[a-z0-9]+$/i) || [''])[0].toLowerCase();
@@ -1412,8 +1488,10 @@
                 errorMessage.textContent = 'Maximum 6 files in this batch. Remove one before adding another.';
                 errorMessage.classList.add('show');
                 SharedStore.deleteFile(rec.id);
+                return false;
             } else {
                 refreshBatch();
+                return true;
             }
         }
 
