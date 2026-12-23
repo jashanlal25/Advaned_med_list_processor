@@ -1054,6 +1054,15 @@
                 </div>
                 <div id="fileName" class="file-name" style="display: none;"></div>
 
+                <div id="vendorLinkImport" style="display:none; margin:14px 0; padding:14px; border:1px solid var(--border-color); border-radius:10px; background:var(--input-bg);">
+                    <label for="vendorOfferUrl" style="display:block; margin-bottom:8px; color:var(--text-primary); font-weight:600;">🔗 Import vendor list from link</label>
+                    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                        <input type="url" id="vendorOfferUrl" placeholder="Paste Tehseen Traders or Anas System link" autocomplete="off" inputmode="url" style="flex:1; min-width:0; padding:11px; border:1px solid var(--border-color); border-radius:7px; background:var(--bg-card); color:var(--text-primary);">
+                        <button type="button" id="fetchVendorLinkBtn" style="padding:10px 14px; background:linear-gradient(135deg,#198754,#146c43); color:#fff; border:0; border-radius:7px; font-weight:600; cursor:pointer;">Fetch &amp; Save</button>
+                    </div>
+                    <div id="vendorLinkStatus" role="status" aria-live="polite" style="display:none; margin-top:8px; font-size:13px;"></div>
+                </div>
+
                 <div style="text-align: center; margin: 10px 0;">
                     <button type="button" id="pasteToggleBtn" onclick="togglePasteArea()" style="padding:8px 16px; background:linear-gradient(135deg,#6f42c1,#5a32a3); color:white; border:none; border-radius:6px; font-size:13px; cursor:pointer;">📋 Paste Text</button>
                     <span id="pasteRowCount" style="display:none; margin-left:10px; font-size:13px; color:var(--text-secondary); font-weight:600;"></span>
@@ -1154,6 +1163,11 @@
         const processBtn = document.getElementById('processBtn');
         const fileCounter = document.getElementById('fileCounter');
         const pasteArea = document.getElementById('pasteArea');
+        const vendorLinkImport = document.getElementById('vendorLinkImport');
+        const vendorOfferUrl = document.getElementById('vendorOfferUrl');
+        const fetchVendorLinkBtn = document.getElementById('fetchVendorLinkBtn');
+        const vendorLinkStatus = document.getElementById('vendorLinkStatus');
+
 
         // ---------------- Persistent 3-file Index batch (IndexedDB) ----------------
         // Manual and WhatsApp-shared files live in ONE batch, max 3, persisted
@@ -1174,6 +1188,85 @@
         }
         const standaloneMode = isStandalonePWA();
 
+        // Detect supplier names without executing any uploaded JavaScript.
+        // DOMParser keeps uploaded scripts inert; script text is inspected only for known metadata.
+        function extractVendorNameFromText(text, isHtml, filename) {
+            const vendorTerms = ['medicos', 'medicose', 'medico', 'impex', 'pharma', 'pharmacy', 'dealer', 'medical', 'chemist', 'traders', 'distributor', 'distributors'];
+            const clean = value => String(value || '').replace(/\s+/g, ' ').trim();
+            const looksLikeVendor = value => {
+                const candidate = clean(value);
+                const lower = candidate.toLowerCase();
+                if (!candidate || candidate.length < 4 || candidate.length > 100) return false;
+                if (/^(offer|price|stock|medicine|item|customer|list|developed|designed)\b/i.test(candidate)) return false;
+                if (/\b(developed|designed)\s+by\b|\boffer\s+list\b|\blist\s*(no|date)\b/i.test(candidate)) return false;
+                return vendorTerms.some(term => lower.includes(term));
+            };
+            const fromFilename = () => {
+                let candidate = clean(filename).replace(/\.(?:html?|txt|text)$/i, '');
+                candidate = candidate.replace(/[_\s-]+\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}.*$/i, '');
+                candidate = candidate.replace(/[_-](?:\d{4,}|C\d+|SHOWCASE|OFFER|LIST).*$/i, '');
+                return looksLikeVendor(candidate) ? candidate : '';
+            };
+
+            if (isHtml) {
+                const doc = new DOMParser().parseFromString(text, 'text/html');
+                const headings = Array.from(doc.querySelectorAll('h1,h2,h3')).slice(0, 30);
+                for (const node of headings) {
+                    const candidate = clean(node.textContent);
+                    if (looksLikeVendor(candidate)) return candidate;
+                }
+
+                // Make HTML exports store the supplier in OFFLINE_META.shopTitle.
+                // Read that property as inert text; never evaluate the script.
+                const scripts = Array.from(doc.querySelectorAll('script'));
+                for (const script of scripts) {
+                    const source = script.textContent || '';
+                    const metaMatch = source.match(/\bOFFLINE_META\s*=\s*\{[\s\S]{0,5000}?\bshopTitle\s*:\s*(["'])(.*?)\1/);
+                    if (metaMatch) {
+                        const candidate = clean(metaMatch[2]);
+                        if (looksLikeVendor(candidate)) return candidate;
+                    }
+                }
+
+                const earlyElements = Array.from(doc.querySelectorAll('td,th,p,div,center,strong,b')).slice(0, 60);
+                for (const node of earlyElements) {
+                    const candidate = clean(node.textContent);
+                    if (looksLikeVendor(candidate)) return candidate;
+                }
+                const title = clean(doc.querySelector('title')?.textContent);
+                if (looksLikeVendor(title)) return title;
+            } else {
+                const lines = String(text || '').split(/\r?\n/).slice(0, 10);
+                for (const line of lines) {
+                    const candidate = clean(line.replace(/^#+\s*/, ''));
+                    const labelMatch = candidate.match(/^(?:vendor|supplier|company|shop)\s*:\s*(.+)$/i);
+                    if (labelMatch && clean(labelMatch[1])) return clean(labelMatch[1]);
+                    if (looksLikeVendor(candidate)) return candidate;
+                }
+            }
+
+            // Last resort: use a recognizable supplier prefix from the filename.
+            return fromFilename();
+        }
+
+        function detectBatchVendor(record, target) {
+            if (!record || !record.blob || !target) return;
+            const ext = String(record.ext || '').toLowerCase();
+            if (!['.htm', '.html', '.txt', '.text'].includes(ext)) {
+                target.textContent = 'Vendor not detected';
+                return;
+            }
+            const isHtml = ext === '.htm' || ext === '.html';
+            record.blob.text().then(function (text) {
+                if (!target.isConnected) return;
+                const vendor = extractVendorNameFromText(text, isHtml, record.filename);
+                target.textContent = vendor ? 'Vendor: ' + vendor : 'Vendor not detected';
+                target.style.color = vendor ? '#198754' : 'var(--text-secondary)';
+            }).catch(function () {
+                if (target.isConnected) target.textContent = 'Vendor not detected';
+            });
+        }
+
         function renderBatch(records) {
             if (!standaloneMode) return;
             batchItems.innerHTML = '';
@@ -1183,8 +1276,16 @@
                 const icon = document.createElement('span');
                 icon.textContent = rec.source === 'shared' ? '📱' : '📄';
                 const name = document.createElement('span');
+                const fileInfo = document.createElement('div');
+                fileInfo.style.cssText = 'flex:1; min-width:0; display:flex; flex-direction:column; gap:3px;';
                 name.textContent = rec.filename;
-                name.style.cssText = 'flex:1; min-width:0; overflow-wrap:anywhere; color:var(--text-primary); font-size:0.92em;';
+                name.style.cssText = 'overflow-wrap:anywhere; color:var(--text-primary); font-size:0.92em;';
+                const vendor = document.createElement('span');
+                vendor.textContent = 'Detecting vendor…';
+                vendor.style.cssText = 'font-size:0.78em; color:var(--text-secondary); overflow-wrap:anywhere;';
+                fileInfo.appendChild(name);
+                fileInfo.appendChild(vendor);
+                detectBatchVendor(rec, vendor);
                 const size = document.createElement('span');
                 size.textContent = SharedStore.fmtSize(rec.size);
                 size.style.cssText = 'color:var(--text-secondary); font-size:0.8em; white-space:nowrap;';
@@ -1199,7 +1300,7 @@
                 rem.title = 'Remove file';
                 rem.style.cssText = 'padding:6px 10px; background:#ef4444; color:#fff; border:none; border-radius:6px; font-size:12px; cursor:pointer; min-height:32px;';
                 rem.onclick = function () { removeBatchFile(rec.id); };
-                row.appendChild(icon); row.appendChild(name); row.appendChild(size);
+                row.appendChild(icon); row.appendChild(fileInfo); row.appendChild(size);
                 row.appendChild(proc); row.appendChild(rem);
                 batchItems.appendChild(row);
             });
@@ -1297,6 +1398,68 @@
             }
         });
 
+        // Link importing is intentionally available only inside the installed PWA.
+        if (standaloneMode && vendorLinkImport) {
+            vendorLinkImport.style.display = 'block';
+        }
+
+        function setVendorLinkStatus(message, isError) {
+            vendorLinkStatus.textContent = message;
+            vendorLinkStatus.style.display = message ? 'block' : 'none';
+            vendorLinkStatus.style.color = isError ? '#dc3545' : '#198754';
+        }
+
+        async function fetchAndSaveVendorLink() {
+            if (!standaloneMode || !window.SharedStore) return;
+            const url = vendorOfferUrl.value.trim();
+            if (!url) {
+                setVendorLinkStatus('Paste a Tehseen Traders or Anas System offer link first.', true);
+                return;
+            }
+            fetchVendorLinkBtn.disabled = true;
+            fetchVendorLinkBtn.textContent = 'Fetching…';
+            setVendorLinkStatus('Downloading and checking the vendor offer…', false);
+            try {
+                const response = await fetch('/fetch-vendor-link', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({url: url}),
+                    cache: 'no-store'
+                });
+                if (!response.ok) {
+                    let message = 'Could not fetch this vendor link.';
+                    try {
+                        const data = await response.json();
+                        if (data && data.error) message = data.error;
+                    } catch (_) {}
+                    throw new Error(message);
+                }
+                const blob = await response.blob();
+                if (!blob.size) throw new Error('The supplier returned an empty offer page.');
+                const filename = response.headers.get('X-MedList-Filename') || 'VENDOR_OFFER.HTM';
+                const file = new File([blob], filename, {
+                    type: 'text/html',
+                    lastModified: 0
+                });
+                const saved = await addFileToIndexBatch(file);
+                if (!saved) throw new Error('The six-file batch is full. Remove a file before importing another offer.');
+                vendorOfferUrl.value = '';
+                setVendorLinkStatus('Offer saved in Files ready. You can now press Process.', false);
+            } catch (error) {
+                setVendorLinkStatus(error && error.message ? error.message : 'Could not import this vendor link.', true);
+            } finally {
+                fetchVendorLinkBtn.disabled = false;
+                fetchVendorLinkBtn.textContent = 'Fetch & Save';
+            }
+        }
+
+        if (fetchVendorLinkBtn) {
+            fetchVendorLinkBtn.addEventListener('click', fetchAndSaveVendorLink);
+            vendorOfferUrl.addEventListener('keydown', function (event) {
+                if (event.key === 'Enter') fetchAndSaveVendorLink();
+            });
+        }
+
         // Handle file selection
         // ADD a new file to the persistent batch. Only used for genuinely NEW
         // files (manual selection / WhatsApp adoption via the chooser) — never
@@ -1315,7 +1478,7 @@
             });
             if (duplicate) {
                 refreshBatch();
-                return;
+                return true;
             }
 
             const ext = (file.name.match(/\.[a-z0-9]+$/i) || [''])[0].toLowerCase();
@@ -1325,8 +1488,10 @@
                 errorMessage.textContent = 'Maximum 6 files in this batch. Remove one before adding another.';
                 errorMessage.classList.add('show');
                 SharedStore.deleteFile(rec.id);
+                return false;
             } else {
                 refreshBatch();
+                return true;
             }
         }
 
@@ -1559,8 +1724,8 @@
 
                 let name = '', value = '';
 
-                const pctMatch = line.match(/^(.+?)\s+(\d+\.?\d*)\s*%([.,:]?)\s*$/);
-                const netMatch = line.match(/^(.+?)\s+(\d+\.?\d*)\s*net\s*$/i);
+                const pctMatch = line.match(/^(.+?)\s+(-?\d+\.?\d*)\s*%([.,:]?)\s*$/);
+                const netMatch = line.match(/^(.+?)\s+(\d+\.?\d*\s*net)\s*$/i);
                 const tpMatch = line.match(/^(.+?)\s+tp\s*$/i);
 
                 if (pctMatch) {
@@ -1569,7 +1734,7 @@
                     const originalMark = pctMatch[3] || ''; // Capture original ending mark
 
                     if (decreaseValue > 0) {
-                        num = Math.max(num - decreaseValue, 0);
+                        num -= decreaseValue;
                         value = num.toFixed(2) + '%';
                     } else {
                         value = pctMatch[2] + '%';
@@ -1582,7 +1747,7 @@
                     // If checkbox not checked, value stays plain (no mark added)
                 } else if (netMatch) {
                     name = netMatch[1].trim().replace(/\.+$/, '').trim();
-                    value = netMatch[2] + 'net';
+                    value = netMatch[2];
                 } else if (tpMatch) {
                     name = tpMatch[1].trim().replace(/\.+$/, '').trim();
                     value = 'Tp';
@@ -1626,14 +1791,16 @@
                 }
 
                 // Apply decrease to percentage values only and handle ending mark
-                const pctMatch = valuePart.match(/^(\d+\.?\d*)\s*%([.,:]?)(.*)/);
+                const pctMatch = valuePart.match(/^(-?\d+\.?\d*)\s*%([.,:]?)(.*)/);
                 if (pctMatch) {
                     const originalMark = pctMatch[2] || ''; // Capture original ending mark
                     const afterMark = pctMatch[3] || '';
                     let num = parseFloat(pctMatch[1]);
 
-                    if (dec > 0) {
-                        num = Math.max(num - dec, 0);
+                    // A NET offer in the extended bonus field keeps its original discount.
+                    const netOffer = /\d\s*net\b/i.test(pipeParts);
+                    if (dec > 0 && !netOffer) {
+                        num -= dec;
                         valuePart = num.toFixed(2) + '%';
                     } else {
                         valuePart = pctMatch[1] + '%';
