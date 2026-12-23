@@ -297,6 +297,28 @@ public final class MainActivity extends Activity {
         } catch (Exception e) { return false; }
     }
 
+    private static String safeTehseenResourceLabel(String raw) {
+        try {
+            java.net.URI uri = new java.net.URI(raw);
+            String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
+            String path = uri.getPath() == null ? "/" : uri.getPath();
+            String[] parts = path.split("/", -1);
+            for (int i = 0; i < parts.length; i++) {
+                if (parts[i].length() > 24 || parts[i].matches("(?i)[0-9a-f]{24,}"))
+                    parts[i] = "[redacted]";
+            }
+            return (uri.getScheme() == null ? "" : uri.getScheme() + "://") + host + String.join("/", parts);
+        } catch (Exception e) { return "(unavailable)"; }
+    }
+
+    private static void addTehseenSignal(List<String> signals, String kind, String rawUrl, String detail) {
+        String entry = kind + ":" + safeTehseenResourceLabel(rawUrl);
+        if (detail != null && !detail.isEmpty()) entry += ":" + detail;
+        synchronized (signals) {
+            if (signals.size() < 30) signals.add(entry);
+        }
+    }
+
     private void captureTehseen(String rawMessage, androidx.webkit.JavaScriptReplyProxy reply) {
         final String target;
         String requestId = "";
@@ -336,6 +358,9 @@ public final class MainActivity extends Activity {
             final Handler handler = new Handler(Looper.getMainLooper());
             final int[] attempts = {0};
             final boolean[] finished = {false};
+            // Keep a short, query-free trace of resources requested by the offer
+            // page. This distinguishes an empty shell from failed scripts/API calls.
+            final List<String> networkSignals = Collections.synchronizedList(new ArrayList<>());
             final Runnable cleanup = () -> {
                 if (!finished[0]) {
                     finished[0] = true;
@@ -366,14 +391,20 @@ public final class MainActivity extends Activity {
             poll[0] = () -> {
                 if (finished[0]) return;
                 if (++attempts[0] > 60) {
-                    String diagnosticScript = "(function(){try{var rows=Array.from(document.querySelectorAll('tr.item'));"
+                    String diagnosticScript = "(function(){try{"
+                        + "var safe=function(raw){try{var u=new URL(raw,location.href);var p=u.pathname.split('/').map(function(s){return s.length>24?'[redacted]':s;}).join('/');return u.origin+p;}catch(e){return '(unavailable)';}};"
+                        + "var rows=Array.from(document.querySelectorAll('tr.item'));"
                         + "var allRows=Array.from(document.querySelectorAll('tr'));"
                         + "var bodies=Array.from(document.querySelectorAll('tbody')).map(function(x){return {id:x.id||'',className:String(x.className||''),rows:x.querySelectorAll('tr').length};}).slice(0,12);"
                         + "var rowClasses=Array.from(new Set(allRows.map(function(x){return String(x.className||'').trim();}).filter(Boolean))).slice(0,20);"
+                        + "var scripts=Array.from(document.scripts).map(function(x){return x.src?safe(x.src):'inline';}).slice(0,20);"
+                        + "var frames=Array.from(document.querySelectorAll('iframe,frame')).map(function(x){return safe(x.src||x.getAttribute('src')||'');}).slice(0,20);"
+                        + "var resources=performance.getEntriesByType('resource').slice(-30).map(function(x){return {url:safe(x.name),type:x.initiatorType||''};});"
                         + "return JSON.stringify({stage:'dom-row-detection',readyState:document.readyState,title:(document.title||'').slice(0,160),"
-                        + "page:(location.origin+location.pathname),bodyLength:(document.body&&document.body.innerText||'').length,"
+                        + "page:safe(location.href),bodyLength:(document.body&&document.body.innerText||'').length,"
                         + "itemRows:rows.length,allRows:allRows.length,tbody:bodies,rowClasses:rowClasses,"
-                        + "tableIds:Array.from(document.querySelectorAll('table')).map(function(x){return x.id||'(no id)';}).slice(0,12)});"
+                        + "tableIds:Array.from(document.querySelectorAll('table')).map(function(x){return x.id||'(no id)';}).slice(0,12),"
+                        + "scriptSrcs:scripts,frames:frames,frameCount:window.frames.length,resources:resources});"
                         + "}catch(e){return JSON.stringify({stage:'dom-diagnostic',error:String(e&&e.message||e)});}})()";
                     capture.evaluateJavascript(diagnosticScript, diagnosticResult -> {
                         String details = "stage=dom-row-detection; attempts=" + attempts[0];
@@ -388,7 +419,12 @@ public final class MainActivity extends Activity {
                                 + "; allTr=" + data.optInt("allRows", -1)
                                 + "; tbody=" + data.optJSONArray("tbody")
                                 + "; tableIds=" + data.optJSONArray("tableIds")
-                                + "; rowClasses=" + data.optJSONArray("rowClasses");
+                                + "; rowClasses=" + data.optJSONArray("rowClasses")
+                                + "; scriptSrcs=" + data.optJSONArray("scriptSrcs")
+                                + "; frames=" + data.optJSONArray("frames")
+                                + "; frameCount=" + data.optInt("frameCount", -1)
+                                + "; resources=" + data.optJSONArray("resources")
+                                + "; androidNetwork=" + new JSONArray(networkSignals).toString();
                         } catch (Exception e) {
                             details += "; diagnosticParseError=" + e.getClass().getSimpleName();
                         }
@@ -440,7 +476,20 @@ public final class MainActivity extends Activity {
                 });
             };
 
+            capture.setWebChromeClient(new WebChromeClient() {
+                @Override public boolean onConsoleMessage(ConsoleMessage message) {
+                    if (message.messageLevel() == ConsoleMessage.MessageLevel.ERROR)
+                        addTehseenSignal(networkSignals, "JSERR", message.sourceId(),
+                            String.valueOf(message.lineNumber()));
+                    return true;
+                }
+            });
             capture.setWebViewClient(new WebViewClient() {
+                @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                    if (!request.isForMainFrame())
+                        addTehseenSignal(networkSignals, "REQ", request.getUrl().toString(), request.getMethod());
+                    return super.shouldInterceptRequest(view, request);
+                }
                 @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                     if (!request.isForMainFrame()) return false;
                     if (isTrustedTehseenPage(request.getUrl().toString())) return false;
@@ -458,12 +507,18 @@ public final class MainActivity extends Activity {
                     if (!finished[0]) handler.postDelayed(poll[0], 900);
                 }
                 @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                    if (!request.isForMainFrame())
+                        addTehseenSignal(networkSignals, "ERR", request.getUrl().toString(),
+                            String.valueOf(error.getErrorCode()));
                     if (request.isForMainFrame() && !finished[0]) {
                         sendTehseenError(reply, captureId, "Tehseen page could not load on this device.");
                         cleanup.run();
                     }
                 }
                 @Override public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse response) {
+                    if (!request.isForMainFrame() && response.getStatusCode() >= 400)
+                        addTehseenSignal(networkSignals, "HTTP", request.getUrl().toString(),
+                            String.valueOf(response.getStatusCode()));
                     if (request.isForMainFrame() && !finished[0] && response.getStatusCode() >= 400) {
                         sendTehseenError(reply, captureId, "Tehseen did not allow this offer link to open (HTTP " + response.getStatusCode() + ").");
                         cleanup.run();
