@@ -1,9 +1,26 @@
 """Regression tests for decoding Anas System SHOWCASE offers safely."""
 import base64
+import importlib.util
 import json
+import sys
+import types
 import unittest
 from email.message import Message
 from unittest.mock import patch
+
+from flask import Blueprint
+
+# This test exercises the supplier parser only. The test branch does not carry
+# the optional APK-download and order-PDF blueprints imported by app.py, so
+# provide empty blueprints only when those unrelated modules are absent.
+for module_name, export_name in (
+    ("android_download", "android_download"),
+    ("order_pdf", "order_pdf"),
+):
+    if importlib.util.find_spec(module_name) is None:
+        stub = types.ModuleType(module_name)
+        setattr(stub, export_name, Blueprint(export_name, module_name))
+        sys.modules[module_name] = stub
 
 from app import _download_vendor_offer
 from supplier_showcase import decode_showcase_html
