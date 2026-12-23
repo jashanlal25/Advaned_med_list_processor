@@ -28,6 +28,7 @@ jobs:
           python android/tools/bundle_share.py
           git diff --exit-code -- android/app/src/main/assets/share.html
           node android/tools/test-local-share.cjs
+          node android/tools/test-tehseen-capture.cjs
       - name: Test, lint and build test APK
         working-directory: android
         run: gradle --no-daemon testDebugUnitTest lintDebug assembleDebug
