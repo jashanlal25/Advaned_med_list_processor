@@ -17,3 +17,7 @@ assert.match(source, /if \(isTrustedTehseenPage\(request\.getUrl\(\)\.toString\(
 assert.match(source, /!isTrustedTehseenPage\(url\)/);
 assert.match(source, /html\.length\(\)\s*>\s*12\s*\*\s*1024\s*\*\s*1024/);
 console.log('Tehseen Android capture contract tests passed.');
+
+// The isolated page must use the real device viewport; 1x1 can change responsive DOM layout.
+assert.match(source, /new ViewGroup\.LayoutParams\(ViewGroup\.LayoutParams\.MATCH_PARENT, ViewGroup\.LayoutParams\.MATCH_PARENT\)/);
+assert.doesNotMatch(source, /addView\(capture, new ViewGroup\.LayoutParams\(1, 1\)\)/);

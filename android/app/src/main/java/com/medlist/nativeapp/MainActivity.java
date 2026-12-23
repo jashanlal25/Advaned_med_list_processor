@@ -346,9 +346,15 @@ public final class MainActivity extends Activity {
                     capture.destroy();
                 }
             };
+            // Keep the capture WebView at the device's real viewport size.
+            // A 1x1 WebView can trigger responsive CSS that hides/reflows the
+            // Tehseen offer table, so DOM polling never sees any medicine rows.
             capture.setAlpha(0.01f);
+            capture.setClickable(false);
+            capture.setFocusable(false);
             capture.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            ((ViewGroup) getWindow().getDecorView()).addView(capture, new ViewGroup.LayoutParams(1, 1));
+            ((ViewGroup) getWindow().getDecorView()).addView(capture,
+                new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             handler.postDelayed(() -> {
                 if (!finished[0]) {
                     sendTehseenError(reply, captureId, "Tehseen took too long to load. Please retry.");
