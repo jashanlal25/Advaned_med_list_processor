@@ -25,3 +25,15 @@ assert.doesNotMatch(source, /addView\(capture, new ViewGroup\.LayoutParams\(1, 1
 assert.match(source, /stage=dom-row-detection/);
 assert.match(source, /tr\.item=/);
 assert.match(source, /tableIds=/);
+
+
+// The failed capture now reports the script, frame, resource and native request
+// paths needed to distinguish a blank page shell from a blocked data request.
+assert.match(source, /safeTehseenResourceLabel/);
+assert.match(source, /shouldInterceptRequest/);
+assert.match(source, /onReceivedHttpError/);
+assert.match(source, /onConsoleMessage/);
+assert.match(source, /getEntriesByType\('resource'\)/);
+assert.match(source, /scriptSrcs/);
+assert.match(source, /frameCount/);
+assert.match(source, /androidNetwork=/);
