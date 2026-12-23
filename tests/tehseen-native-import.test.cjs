@@ -50,6 +50,18 @@ async function run() {
     []
   );
 
+  const nonNumericSuffixUrl = 'https://tehseentraders.com/offer-upload/index.php?open=u-x-pakmedicinehousex000001c1';
+  assert.deepEqual(
+    Array.from(context.api.matchSuppliersFromLink(['Pak Medicine House'], nonNumericSuffixUrl)),
+    [],
+    'A supplier prefix must only match when its suffix starts with a digit.'
+  );
+  assert.deepEqual(
+    Array.from(context.api.matchSuppliersFromLink(['S. K. R. Medicos'], skrUrl)),
+    ['S. K. R. Medicos'],
+    'Supplier names with punctuation and spacing should normalize consistently.'
+  );
+
   const captured = context.api.capture(pakUrl);
   const request = context.getPosted();
   assert.equal(request.action, 'capture');
