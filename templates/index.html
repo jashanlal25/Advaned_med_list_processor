@@ -1139,6 +1139,7 @@
     </div>
 
     <script src="{{ url_for('static', filename='shared-store.js') }}"></script>
+    <script src="{{ url_for('static', filename='tehseen-native-import.js') }}"></script>
     <script>
 
         let fileCount = 0;
@@ -1420,31 +1421,67 @@
             fetchVendorLinkBtn.textContent = 'Fetching…';
             setVendorLinkStatus('Downloading and checking the vendor offer…', false);
             try {
-                const response = await fetch('/fetch-vendor-link', {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({url: url}),
-                    cache: 'no-store'
-                });
-                if (!response.ok) {
-                    let message = 'Could not fetch this vendor link.';
-                    try {
-                        const data = await response.json();
-                        if (data && data.error) message = data.error;
-                    } catch (_) {}
-                    throw new Error(message);
+                let blob;
+                let filename;
+                let capturedCount = 0;
+
+                if (window.MedListTehseenImport && window.MedListTehseenImport.isTehseenUrl(url)) {
+                    // Tehseen rejects the server-side request with HTTP 403.
+                    // In the Med List Android app, read the rendered table through
+                    // its isolated WebView bridge, then feed the captured HTML into
+                    // the same IndexedDB batch and Process workflow as uploaded files.
+                    setVendorLinkStatus('Opening Tehseen and reading its medicine rows on this device…', false);
+                    const captured = await window.MedListTehseenImport.capture(url);
+                    if (!captured || !captured.html || !Number(captured.count)) {
+                        throw new Error('Tehseen returned no medicine rows. Please check the offer link and retry.');
+                    }
+                    blob = new Blob([captured.html], {type: 'text/html;charset=utf-8'});
+                    const token = new URL(url).searchParams.get('open') || 'offer';
+                    const safeToken = token.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 80);
+                    filename = 'TEHSEEN_' + (safeToken || 'OFFER') + '.HTM';
+                    capturedCount = Number(captured.count);
+                } else {
+                    const response = await fetch('/fetch-vendor-link', {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({url: url}),
+                        cache: 'no-store'
+                    });
+                    if (!response.ok) {
+                        let message = 'Could not fetch this vendor link.';
+                        try {
+                            const data = await response.json();
+                            if (data && data.error) message = data.error;
+                        } catch (_) {}
+                        throw new Error(message);
+                    }
+                    blob = await response.blob();
+                    filename = response.headers.get('X-MedList-Filename') || 'VENDOR_OFFER.HTM';
                 }
-                const blob = await response.blob();
-                if (!blob.size) throw new Error('The supplier returned an empty offer page.');
-                const filename = response.headers.get('X-MedList-Filename') || 'VENDOR_OFFER.HTM';
-                const file = new File([blob], filename, {
+
+                if (!blob || !blob.size) throw new Error('The supplier returned an empty offer page.');
+                // Stable content-derived lastModified lets the existing duplicate
+                // guard recognise identical downloads, while changed offers with
+                // the same filename and byte length can still be saved.
+                const textContent = await blob.text();
+                let fingerprint = 2166136261;
+                for (let i = 0; i < textContent.length; i++) {
+                    fingerprint ^= textContent.charCodeAt(i);
+                    fingerprint = Math.imul(fingerprint, 16777619);
+                }
+                const file = new File([textContent], filename, {
                     type: 'text/html',
-                    lastModified: 0
+                    lastModified: fingerprint >>> 0
                 });
                 const saved = await addFileToIndexBatch(file);
                 if (!saved) throw new Error('The six-file batch is full. Remove a file before importing another offer.');
                 vendorOfferUrl.value = '';
-                setVendorLinkStatus('Offer saved in Files ready. You can now press Process.', false);
+                setVendorLinkStatus(
+                    capturedCount
+                        ? 'Captured ' + capturedCount + ' Tehseen medicine rows and saved the offer in Files ready. You can now press Process.'
+                        : 'Offer saved in Files ready. You can now press Process.',
+                    false
+                );
             } catch (error) {
                 setVendorLinkStatus(error && error.message ? error.message : 'Could not import this vendor link.', true);
             } finally {
