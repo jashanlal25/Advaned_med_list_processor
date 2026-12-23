@@ -366,8 +366,36 @@ public final class MainActivity extends Activity {
             poll[0] = () -> {
                 if (finished[0]) return;
                 if (++attempts[0] > 60) {
-                    sendTehseenError(reply, captureId, "Tehseen did not load its medicine table. Check the link and try again.");
-                    cleanup.run();
+                    String diagnosticScript = "(function(){try{var rows=Array.from(document.querySelectorAll('tr.item'));"
+                        + "var allRows=Array.from(document.querySelectorAll('tr'));"
+                        + "var bodies=Array.from(document.querySelectorAll('tbody')).map(function(x){return {id:x.id||'',className:String(x.className||''),rows:x.querySelectorAll('tr').length};}).slice(0,12);"
+                        + "var rowClasses=Array.from(new Set(allRows.map(function(x){return String(x.className||'').trim();}).filter(Boolean))).slice(0,20);"
+                        + "return JSON.stringify({stage:'dom-row-detection',readyState:document.readyState,title:(document.title||'').slice(0,160),"
+                        + "page:(location.origin+location.pathname),bodyLength:(document.body&&document.body.innerText||'').length,"
+                        + "itemRows:rows.length,allRows:allRows.length,tbody:bodies,rowClasses:rowClasses,"
+                        + "tableIds:Array.from(document.querySelectorAll('table')).map(function(x){return x.id||'(no id)';}).slice(0,12)});"
+                        + "}catch(e){return JSON.stringify({stage:'dom-diagnostic',error:String(e&&e.message||e)});}})()";
+                    capture.evaluateJavascript(diagnosticScript, diagnosticResult -> {
+                        String details = "stage=dom-row-detection; attempts=" + attempts[0];
+                        try {
+                            Object decoded = new org.json.JSONTokener(diagnosticResult).nextValue();
+                            JSONObject data = decoded instanceof String ? new JSONObject((String) decoded) : (JSONObject) decoded;
+                            details += "; readyState=" + data.optString("readyState", "unknown")
+                                + "; page=" + data.optString("page", "unknown")
+                                + "; title=" + data.optString("title", "unknown")
+                                + "; bodyTextLength=" + data.optInt("bodyLength", -1)
+                                + "; tr.item=" + data.optInt("itemRows", -1)
+                                + "; allTr=" + data.optInt("allRows", -1)
+                                + "; tbody=" + data.optJSONArray("tbody")
+                                + "; tableIds=" + data.optJSONArray("tableIds")
+                                + "; rowClasses=" + data.optJSONArray("rowClasses");
+                        } catch (Exception e) {
+                            details += "; diagnosticParseError=" + e.getClass().getSimpleName();
+                        }
+                        sendTehseenError(reply, captureId,
+                            "Tehseen page loaded, but Med List could not identify its medicine rows. " + details);
+                        cleanup.run();
+                    });
                     return;
                 }
                 // Match the server parser's actual contract: a medicine row is
