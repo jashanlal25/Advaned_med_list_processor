@@ -384,6 +384,7 @@ def _download_vendor_offer(url):
             values = parse_qs(query, keep_blank_values=True)
             token = values.get('open', [''])[0]
             if (path != '/offer-upload/index.php' or len(values) != 1
+                    or len(values.get('open', [])) != 1
                     or not re.fullmatch(r'u-[A-Za-z0-9_-]{8,200}', token)):
                 raise ValueError('This is not a valid Tehseen Traders offer link.')
             provider, table_id, row_class = 'tehseen', 'myTable', 'item'
