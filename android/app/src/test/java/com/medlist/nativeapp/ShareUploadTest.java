@@ -7,13 +7,13 @@ import java.nio.charset.StandardCharsets;
 
 public class ShareUploadTest {
     @Test public void originIsExactAndHttpsOnly() {
-        assertTrue(ShareUpload.isTrusted("https://medlist-new.vercel.app/make_html"));
-        assertTrue(ShareUpload.isTrusted("https://medlist-new.vercel.app:443/"));
-        assertFalse(ShareUpload.isTrusted("https://medlist-new.vercel.app.evil.example/"));
-        assertFalse(ShareUpload.isTrusted("https://medlist-new.vercel.app@evil.example/"));
-        assertFalse(ShareUpload.isTrusted("https://user@medlist-new.vercel.app/"));
-        assertFalse(ShareUpload.isTrusted("http://medlist-new.vercel.app/"));
-        assertFalse(ShareUpload.isTrusted("https://medlist-new.vercel.app:444/"));
+        assertTrue(ShareUpload.isTrusted("https://medlist-git-feature-pwa-vendor-link-import-jashan-lals-projects.vercel.app/make_html"));
+        assertTrue(ShareUpload.isTrusted("https://medlist-git-feature-pwa-vendor-link-import-jashan-lals-projects.vercel.app:443/"));
+        assertFalse(ShareUpload.isTrusted("https://medlist-git-feature-pwa-vendor-link-import-jashan-lals-projects.vercel.app.evil.example/"));
+        assertFalse(ShareUpload.isTrusted("https://medlist-git-feature-pwa-vendor-link-import-jashan-lals-projects.vercel.app@evil.example/"));
+        assertFalse(ShareUpload.isTrusted("https://user@medlist-git-feature-pwa-vendor-link-import-jashan-lals-projects.vercel.app/"));
+        assertFalse(ShareUpload.isTrusted("http://medlist-git-feature-pwa-vendor-link-import-jashan-lals-projects.vercel.app/"));
+        assertFalse(ShareUpload.isTrusted("https://medlist-git-feature-pwa-vendor-link-import-jashan-lals-projects.vercel.app:444/"));
         assertFalse(ShareUpload.isTrusted("file:///private/data"));
         assertFalse(ShareUpload.isTrusted(null));
     }

@@ -7,6 +7,8 @@ import android.database.Cursor;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.OpenableColumns;
 import android.webkit.*;
 import android.view.*;
@@ -105,6 +107,17 @@ public final class MainActivity extends Activity {
                     if (!mainFrame || !ShareUpload.isTrusted(origin.toString()) ||
                         !ShareUpload.isTrusted(view.getUrl()) || message.getData() == null) return;
                     receiveGeneratedFile(message.getData());
+                });
+        }
+        // Tehseen blocks server-side requests with HTTP 403. Capture the
+        // rendered offer in an isolated WebView; never expose a native bridge
+        // to the supplier page itself.
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            WebViewCompat.addWebMessageListener(web, "MedListNativeTehseen",
+                Collections.singleton(ShareUpload.ORIGIN), (view, message, origin, mainFrame, reply) -> {
+                    if (!mainFrame || !ShareUpload.isTrusted(origin.toString()) ||
+                        !ShareUpload.isTrusted(view.getUrl()) || message.getData() == null) return;
+                    captureTehseen(message.getData(), reply);
                 });
         }
         settings.setAllowFileAccess(false);
@@ -271,6 +284,168 @@ public final class MainActivity extends Activity {
                 });
             } catch (Exception e) { fail("Could not prepare file: " + safeMessage(e) + " Tap Retry."); }
         });
+    }
+
+    private static boolean isTrustedTehseenPage(String value) {
+        try {
+            java.net.URI uri = new java.net.URI(value);
+            String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
+            return "https".equalsIgnoreCase(uri.getScheme()) &&
+                ("tehseentraders.com".equals(host) || "www.tehseentraders.com".equals(host)) &&
+                "/offer-upload/index.php".equals(uri.getPath()) &&
+                uri.getRawUserInfo() == null && (uri.getPort() == -1 || uri.getPort() == 443);
+        } catch (Exception e) { return false; }
+    }
+
+    private void captureTehseen(String rawMessage, androidx.webkit.JavaScriptReplyProxy reply) {
+        final String target;
+        String requestId = "";
+        try {
+            JSONObject request = new JSONObject(rawMessage);
+            if (!"capture".equals(request.getString("action"))) throw new IOException("Unknown Tehseen action.");
+            requestId = request.getString("id");
+            target = request.getString("url");
+            java.net.URI uri = new java.net.URI(target);
+            String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
+            String query = uri.getRawQuery();
+            if (!"https".equalsIgnoreCase(uri.getScheme()) ||
+                !("tehseentraders.com".equals(host) || "www.tehseentraders.com".equals(host)) ||
+                !"/offer-upload/index.php".equals(uri.getPath()) ||
+                uri.getRawUserInfo() != null || uri.getRawFragment() != null ||
+                (uri.getPort() != -1 && uri.getPort() != 443) ||
+                query == null || !query.matches("open=u-[A-Za-z0-9_-]{8,200}"))
+                throw new IOException("Use the secure Tehseen offer-upload link.");
+        } catch (Exception e) {
+            sendTehseenError(reply, requestId, "Invalid Tehseen offer link.");
+            return;
+        }
+
+        final String captureId = requestId;
+        runOnUiThread(() -> {
+            final WebView capture = new WebView(this);
+            WebSettings settings = capture.getSettings();
+            settings.setJavaScriptEnabled(true);
+            settings.setDomStorageEnabled(true);
+            settings.setLoadsImagesAutomatically(false);
+            settings.setBlockNetworkImage(true);
+            settings.setAllowFileAccess(false);
+            settings.setAllowContentAccess(false);
+            settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+            CookieManager.getInstance().setAcceptCookie(true);
+            CookieManager.getInstance().setAcceptThirdPartyCookies(capture, false);
+            final Handler handler = new Handler(Looper.getMainLooper());
+            final int[] attempts = {0};
+            final boolean[] finished = {false};
+            final Runnable cleanup = () -> {
+                if (!finished[0]) {
+                    finished[0] = true;
+                    handler.removeCallbacksAndMessages(null);
+                    capture.stopLoading();
+                    ViewGroup parent = (ViewGroup) capture.getParent();
+                    if (parent != null) parent.removeView(capture);
+                    capture.destroy();
+                }
+            };
+            capture.setAlpha(0.01f);
+            capture.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            ((ViewGroup) getWindow().getDecorView()).addView(capture, new ViewGroup.LayoutParams(1, 1));
+            handler.postDelayed(() -> {
+                if (!finished[0]) {
+                    sendTehseenError(reply, captureId, "Tehseen took too long to load. Please retry.");
+                    cleanup.run();
+                }
+            }, 60000);
+
+            final Runnable[] poll = new Runnable[1];
+            poll[0] = () -> {
+                if (finished[0]) return;
+                if (++attempts[0] > 60) {
+                    sendTehseenError(reply, captureId, "Tehseen did not load its medicine table. Check the link and try again.");
+                    cleanup.run();
+                    return;
+                }
+                // Match the server parser's actual contract: a medicine row is
+                // tr.item with at least four cells and a non-empty name in td[1].
+                // Four cells are valid because the parser supports basic offers
+                // without TP/Tax columns as well as extended rows.
+                String script = "(function(){try{var rows=Array.from(document.querySelectorAll('tr.item')).filter(function(r){var c=r.querySelectorAll('td');return c.length>=4&&(c[1].textContent||'').trim();});"
+                    + "if(!rows.length)return JSON.stringify({count:0});"
+                    + "var tables=Array.from(new Set(rows.map(function(r){return r.closest('table');}).filter(Boolean)));"
+                    + "if(!tables.length)return JSON.stringify({count:0});"
+                    + "var html='<!doctype html><html><head><meta charset=\\\"utf-8\\\"></head><body>'+tables.map(function(t){return t.outerHTML;}).join('')+'</body></html>';"
+                    + "return JSON.stringify({count:rows.length,html:html});"
+                    + "}catch(e){return JSON.stringify({error:true});}})()";
+                capture.evaluateJavascript(script, result -> {
+                    if (finished[0]) return;
+                    try {
+                        Object decoded = new org.json.JSONTokener(result).nextValue();
+                        JSONObject data = decoded instanceof String ? new JSONObject((String) decoded) : (JSONObject) decoded;
+                        int count = data.optInt("count", 0);
+                        String html = data.optString("html", "");
+                        if (count > 0 && !html.isEmpty()) {
+                            if (html.length() > 12 * 1024 * 1024) {
+                                sendTehseenError(reply, captureId, "The Tehseen offer is too large to import.");
+                                cleanup.run();
+                                return;
+                            }
+                            JSONObject response = new JSONObject();
+                            response.put("id", captureId);
+                            response.put("count", count);
+                            response.put("html", html);
+                            reply.postMessage(response.toString());
+                            cleanup.run();
+                        } else if (data.optBoolean("error")) {
+                            sendTehseenError(reply, captureId, "Could not read the Tehseen offer table.");
+                            cleanup.run();
+                        } else {
+                            handler.postDelayed(poll[0], 750);
+                        }
+                    } catch (Exception e) {
+                        handler.postDelayed(poll[0], 750);
+                    }
+                });
+            };
+
+            capture.setWebViewClient(new WebViewClient() {
+                @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                    if (!request.isForMainFrame()) return false;
+                    if (isTrustedTehseenPage(request.getUrl().toString())) return false;
+                    sendTehseenError(reply, captureId, "Tehseen redirected to an unsupported website.");
+                    cleanup.run();
+                    return true;
+                }
+                @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                    if (!isTrustedTehseenPage(url)) {
+                        sendTehseenError(reply, captureId, "Tehseen redirected to an unsupported website.");
+                        cleanup.run();
+                    }
+                }
+                @Override public void onPageFinished(WebView view, String url) {
+                    if (!finished[0]) handler.postDelayed(poll[0], 900);
+                }
+                @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                    if (request.isForMainFrame() && !finished[0]) {
+                        sendTehseenError(reply, captureId, "Tehseen page could not load on this device.");
+                        cleanup.run();
+                    }
+                }
+                @Override public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse response) {
+                    if (request.isForMainFrame() && !finished[0] && response.getStatusCode() >= 400) {
+                        sendTehseenError(reply, captureId, "Tehseen did not allow this offer link to open (HTTP " + response.getStatusCode() + ").");
+                        cleanup.run();
+                    }
+                }
+            });
+            capture.loadUrl(target);
+        });
+    }
+
+    private void sendTehseenError(androidx.webkit.JavaScriptReplyProxy reply, String id, String message) {
+        try {
+            JSONObject response = new JSONObject();
+            response.put("id", id); response.put("error", message);
+            reply.postMessage(response.toString());
+        } catch (JSONException ignored) {}
     }
 
     private void receiveGeneratedFile(String data) {

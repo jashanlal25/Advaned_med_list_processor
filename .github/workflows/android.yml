@@ -28,12 +28,22 @@ jobs:
           python android/tools/bundle_share.py
           git diff --exit-code -- android/app/src/main/assets/share.html
           node android/tools/test-local-share.cjs
-      - name: Test, lint and build installable test APK
+          node android/tools/test-tehseen-capture.cjs
+      - name: Test, lint and build test APK
         working-directory: android
         run: gradle --no-daemon testDebugUnitTest lintDebug assembleDebug
+      - name: Verify APK package, SDK levels and signature
+        run: |
+          export PATH="$ANDROID_HOME/build-tools/34.0.0:$PATH"
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          aapt dump badging "$APK" | tee /tmp/medlist-badging.txt
+          grep -F "package: name='com.medlist.nativeapp.test'" /tmp/medlist-badging.txt
+          grep -F "sdkVersion:'26'" /tmp/medlist-badging.txt
+          apksigner verify --verbose --print-certs "$APK"
+          unzip -t "$APK"
       - uses: actions/upload-artifact@v4
         with:
-          name: MedList-Native-APK
+          name: MedList-Test-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
