@@ -10,6 +10,14 @@ from supplier_showcase import decode_showcase_html
 
 
 ANAS_URL = "https://anassystem.com/dotnetclients/s/4v61x4fEKBJX9q4f"
+SIGNED_ANAS_URL = (
+    "https://anas-system.com/clients/view/1688/"
+    "0123456789abcdef0123456789abcdef?expires=1987654321"
+)
+TEHSEEN_FIXTURE_URL = (
+    "https://tehseentraders.com/offer-upload/index.php?"
+    "open=u-testfixture-skrmedicos-cash-23"
+)
 ROWS = (
     '<tr class="item-row"><td>0041</td><td>ACICON 20MG TAB.</td>'
     '<td></td><td>12%</td><td>10+1</td><td>100</td><td>2</td></tr>'
@@ -110,14 +118,32 @@ class AnasShowcaseImportTests(unittest.TestCase):
         self.assertTrue(filename.endswith(".HTM"))
         self.assertTrue(fake.closed)
 
-    def test_tehseen_rows_still_pass_through_unchanged(self):
+    def test_tehseen_cash_23_link_fixture_passes_through_unchanged(self):
         html = b'<html><table><tbody id="myTable"><tr class="item"><td>Drug</td></tr></tbody></table></html>'
-        url = "https://tehseentraders.com/offer-upload/index.php?open=u-dcee47f26c576138-skrmedicos-cash-22"
         fake = FakeConnection(FakeResponse(html))
         with patch("http.client.HTTPSConnection", return_value=fake):
-            saved, filename = _download_vendor_offer(url)
+            saved, filename = _download_vendor_offer(TEHSEEN_FIXTURE_URL)
         self.assertEqual(saved, html)
         self.assertTrue(filename.startswith("TEHSEEN_"))
+        self.assertEqual(
+            fake.request_args[1],
+            "/offer-upload/index.php?open=u-testfixture-skrmedicos-cash-23",
+        )
+
+    def test_new_signed_anas_system_link_fixture_decodes_showcase_rows(self):
+        html = make_viewer(make_showcase(ROWS)).encode()
+        fake = FakeConnection(FakeResponse(html))
+        with patch("http.client.HTTPSConnection", return_value=fake):
+            saved, filename = _download_vendor_offer(SIGNED_ANAS_URL)
+        self.assertIn(ROWS.encode(), saved)
+        self.assertTrue(filename.startswith("ANAS_"))
+        self.assertTrue(filename.endswith(".HTM"))
+        self.assertEqual(fake.request_args[0], "GET")
+        self.assertEqual(
+            fake.request_args[1],
+            "/clients/view/1688/0123456789abcdef0123456789abcdef?expires=1987654321",
+        )
+        self.assertTrue(fake.closed)
 
 
 if __name__ == "__main__":
