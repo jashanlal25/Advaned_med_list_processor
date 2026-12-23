@@ -287,7 +287,6 @@ public final class MainActivity extends Activity {
     }
 
     private void captureTehseen(String rawMessage, androidx.webkit.JavaScriptReplyProxy reply) {
-        final String id;
         final String target;
         String requestId = "";
         try {
@@ -364,7 +363,7 @@ public final class MainActivity extends Activity {
                         String html = data.optString("html", "");
                         if (count > 0 && !html.isEmpty() && html.length() <= 12 * 1024 * 1024) {
                             JSONObject response = new JSONObject();
-                            response.put("captureId", captureId); response.put("count", count); response.put("html", html);
+                            response.put("id", captureId); response.put("count", count); response.put("html", html);
                             reply.postMessage(response.toString());
                             cleanup.run();
                         } else if (data.optBoolean("error")) {
