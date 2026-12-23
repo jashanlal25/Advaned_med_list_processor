@@ -1,6 +1,6 @@
 # MedList Native for Android
 
-An installable Android WebView wrapper for https://medlist-new.vercel.app.
+An installable Android WebView wrapper. This test branch points to the temporary vendor-link preview deployment; the normal APK branch remains on the configured production site.
 **WhatsApp / Files → Share → MedList Native** uses Android's content URI grant and
 a native HTTPS multipart upload. It does not use Chrome's PWA share target or
 service worker. The existing server validates the file and returns the existing
