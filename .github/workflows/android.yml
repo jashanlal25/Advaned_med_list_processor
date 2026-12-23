@@ -33,6 +33,7 @@ jobs:
         run: gradle --no-daemon testDebugUnitTest lintDebug assembleDebug
       - name: Verify APK package, SDK levels and signature
         run: |
+          export PATH="$ANDROID_HOME/build-tools/34.0.0:$PATH"
           APK=android/app/build/outputs/apk/debug/app-debug.apk
           aapt dump badging "$APK" | tee /tmp/medlist-badging.txt
           grep -F "package: name='com.medlist.nativeapp.test'" /tmp/medlist-badging.txt
