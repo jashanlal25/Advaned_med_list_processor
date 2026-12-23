@@ -1,0 +1,22 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'com.medlist.nativeapp'
+    compileSdk 35
+    defaultConfig {
+        // Dedicated test package: installs beside the existing MedList app.
+        applicationId 'com.medlist.nativeapp.test'
+        minSdk 26
+        targetSdk 35
+        versionCode 9
+        versionName '1.5.3-test'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+dependencies {
+    implementation 'androidx.webkit:webkit:1.12.1'
+    implementation 'androidx.core:core:1.13.1'
+    testImplementation 'junit:junit:4.13.2'
+}

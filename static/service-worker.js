@@ -24,6 +24,7 @@ const SHELL_ASSETS = [
  */
 const NETWORK_ONLY_PREFIXES = [
   '/upload',
+  '/fetch-vendor-link',
   '/upload-lists',
   '/remove-file',
   '/search-medicines',

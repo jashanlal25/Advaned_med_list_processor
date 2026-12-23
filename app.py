@@ -364,6 +364,108 @@ def share():
         return share_target()
     return redirect('/?shared=true')
 
+
+# Supplier offer links are deliberately restricted to known vendor hosts and URL shapes.
+# The vendor HTML is downloaded as data only; no supplier JavaScript is executed.
+def _download_vendor_offer(url):
+    from http.client import HTTPSConnection, HTTPException
+    from urllib.parse import urlsplit, parse_qs
+
+    try:
+        parsed = urlsplit((url or '').strip())
+        host = (parsed.hostname or '').lower().rstrip('.')
+        if (parsed.scheme != 'https' or parsed.username or parsed.password
+                or parsed.fragment or (parsed.port not in (None, 443))):
+            raise ValueError('Use a secure HTTPS offer link from Tehseen Traders or Anas System.')
+
+        path = parsed.path or '/'
+        query = parsed.query
+        if host in ('tehseentraders.com', 'www.tehseentraders.com'):
+            values = parse_qs(query, keep_blank_values=True)
+            token = values.get('open', [''])[0]
+            if (path != '/offer-upload/index.php' or len(values) != 1
+                    or len(values.get('open', [])) != 1
+                    or not re.fullmatch(r'u-[A-Za-z0-9_-]{8,200}', token)):
+                raise ValueError('This is not a valid Tehseen Traders offer link.')
+            provider, table_id, row_class = 'tehseen', 'myTable', 'item'
+        elif host == 'anassystem.com':
+            token = path.rsplit('/', 1)[-1]
+            if (not re.fullmatch(r'/dotnetclients/s/[A-Za-z0-9_-]{8,128}', path)
+                    or query):
+                raise ValueError('This is not a valid Anas System offer link.')
+            provider, table_id, row_class = 'anas', 'itemsBody', 'item-row'
+        elif host == 'anas-system.com':
+            if (not re.fullmatch(r'/clients/view/[0-9]{1,20}/[A-Fa-f0-9]{32}', path)
+                    or not re.fullmatch(r'expires=[0-9]{1,12}', query)):
+                raise ValueError('This is not a valid Anas System offer link.')
+            token = path.rsplit('/', 1)[-1]
+            provider, table_id, row_class = 'anas', 'itemsBody', 'item-row'
+        else:
+            raise ValueError('Only Tehseen Traders and Anas System offer links are supported.')
+
+        limit = 8 * 1024 * 1024
+        connection = HTTPSConnection(host, timeout=20)
+        try:
+            request_path = path + (('?' + query) if query else '')
+            connection.request('GET', request_path, headers={
+                'User-Agent': 'Mozilla/5.0 (compatible; MedList Offer Import)',
+                'Accept': 'text/html',
+            })
+            with connection.getresponse() as response:
+                if response.status in (301, 302, 303, 307, 308):
+                    raise ValueError('The supplier redirected this link. Ask for a fresh direct offer link.')
+                if response.status in (401, 403, 404, 410):
+                    raise ValueError('The supplier link is unavailable or has expired. Ask for a fresh link.')
+                if response.status != 200 or response.headers.get_content_type() != 'text/html':
+                    raise ValueError('The supplier link did not return an HTML offer page.')
+                html = response.read(limit + 1)
+                if len(html) > limit:
+                    raise ValueError('The supplier offer page exceeds the 8 MB limit.')
+        except (OSError, HTTPException):
+            raise ValueError('Could not download the supplier offer. Check your connection and try again.') from None
+        finally:
+            connection.close()
+
+        # Anas System may serve a SHOWCASE wrapper whose medicine rows are
+        # encoded in an inline script and inserted into itemsBody by JavaScript.
+        # Decode only the known data format; never execute supplier JavaScript.
+        from supplier_showcase import decode_showcase_html
+        decoded_html = decode_showcase_html(html.decode('utf-8', errors='replace'))
+        if not decoded_html.rstrip().lower().endswith('</html>'):
+            raise ValueError('The supplier page is incomplete. Ask for a fresh offer link.')
+        soup = BeautifulSoup(decoded_html, 'html.parser')
+        table = soup.find('tbody', id=table_id)
+        rows = table.find_all('tr', class_=row_class, recursive=False) if table else []
+        if not rows:
+            raise ValueError('No medicine rows were found in the supplier offer. Ask for a fresh link or contact the vendor.')
+        safe_token = re.sub(r'[^A-Za-z0-9_-]', '', token)[:80]
+        filename = f'{provider.upper()}_{safe_token}.HTM'
+        # Save the decoded, inert HTML so the existing Process workflow sees
+        # the same medicine rows that Billmate Inventory import reads.
+        return decoded_html.encode('utf-8'), filename
+    except ValueError:
+        raise
+    except Exception:
+        raise ValueError('Could not read this supplier offer link. Please check the link and try again.') from None
+
+
+@app.route('/fetch-vendor-link', methods=['POST'])
+def fetch_vendor_link():
+    payload = request.get_json(silent=True) or {}
+    url = payload.get('url', '')
+    if not isinstance(url, str) or not url.strip() or len(url) > 2048:
+        return jsonify({'error': 'Paste a valid supplier offer link.'}), 400
+    try:
+        html, filename = _download_vendor_offer(url)
+    except ValueError as error:
+        return jsonify({'error': str(error)}), 400
+    response = send_file(io.BytesIO(html), mimetype='text/html',
+                         as_attachment=True, download_name=filename,
+                         max_age=0)
+    response.headers['Cache-Control'] = 'no-store'
+    response.headers['X-MedList-Filename'] = filename
+    return response
+
 @app.route('/upload', methods=['POST'])
 def upload_file():
     if 'file' not in request.files:
