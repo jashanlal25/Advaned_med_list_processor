@@ -162,6 +162,20 @@ class AnasShowcaseImportTests(unittest.TestCase):
         )
         self.assertTrue(fake.closed)
 
+    def test_anas_offer_with_rows_but_missing_final_html_tag_is_accepted(self):
+        html = (
+            '<html><body><table><tbody id="itemsBody">'
+            + ROWS
+            + '</tbody></table></body>'
+        ).encode()
+        fake = FakeConnection(FakeResponse(html))
+        with patch("http.client.HTTPSConnection", return_value=fake):
+            saved, filename = _download_vendor_offer(ANAS_URL)
+        self.assertEqual(saved, html)
+        self.assertTrue(filename.startswith("ANAS_"))
+        self.assertTrue(filename.endswith(".HTM"))
+        self.assertTrue(fake.closed)
+
 
 if __name__ == "__main__":
     unittest.main()
