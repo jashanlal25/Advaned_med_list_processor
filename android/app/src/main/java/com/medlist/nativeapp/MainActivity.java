@@ -738,7 +738,7 @@ public final class MainActivity extends Activity {
                     + "var hasOffer=values.some(function(v){return /%|^\\s*\\d[\\d,.]*\\s*$|\\b\\d+\\s*\\+\\s*\\d+\\b/i.test(v);});"
                     + "return cells.length>=2&&hasName&&hasOffer;});"
                     + "if(!rows.length)return;"
-                    + "var html='<!doctype html>'+document.documentElement.outerHTML;"
+                    + "var html='<!doctype html><!-- captured supplier frame -->'+document.documentElement.outerHTML;"
                     + "sent=true;window['TehseenFrameCapture'].postMessage(JSON.stringify({url:location.href,count:rows.length,tableCount:document.querySelectorAll('table').length,html:html}));};"
                     + "var schedule=function(){if(sent)return;if(timer)clearTimeout(timer);timer=setTimeout(send,2500);};"
                     + "window.addEventListener('load',function(){loaded=true;schedule();},{once:true});"
