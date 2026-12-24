@@ -3,6 +3,7 @@ const assert = require('assert');
 
 const java = fs.readFileSync('android/app/src/main/java/com/medlist/nativeapp/MainActivity.java', 'utf8');
 const shareUpload = fs.readFileSync('android/app/src/main/java/com/medlist/nativeapp/ShareUpload.java', 'utf8');
+const gradleConfig = fs.readFileSync('android/app/build.gradle', 'utf8');
 const page = fs.readFileSync('templates/index.html', 'utf8');
 const workflow = fs.readFileSync('.github/workflows/android.yml', 'utf8');
 
@@ -107,4 +108,5 @@ assert.match(workflow, /cancel-in-progress: true/);
 assert.match(workflow, /supplier-import-test-latest/);
 assert.match(shareUpload, /BuildConfig\.APPLICATION_ID\.endsWith\("\.test"\)/);
 assert.match(shareUpload, /PRODUCTION_ORIGIN = "https:\/\/medlist-new\.vercel\.app"/);
+assert.match(gradleConfig, /buildConfig true/);
 console.log('Generic supplier capture contract tests passed.');
