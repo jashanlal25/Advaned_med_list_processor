@@ -771,6 +771,15 @@
                 min-width: 100px;
             }
         }
+        .generated-output-card{margin-top:10px;padding:13px;border:1px solid var(--border-color);border-radius:10px;background:var(--input-bg);color:var(--text-primary)}
+        .generated-output-heading{font-weight:700;font-size:14px;overflow-wrap:anywhere;margin-bottom:9px}
+        .generated-output-actions{display:flex;gap:8px;flex-wrap:wrap}
+        .generated-output-actions button,.generated-output-actions a{font:inherit;font-size:12px;font-weight:600;padding:9px 11px;border:0;border-radius:7px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+        .generated-output-actions .output-primary{background:#0d6efd;color:#fff}
+        .generated-output-actions .output-secondary{background:#6c757d;color:#fff}
+        .generated-output-actions .output-online{background:#198754;color:#fff}
+        .generated-output-url{margin-top:9px;padding:9px;border:1px solid var(--border-color);border-radius:7px;font-size:12px;overflow-wrap:anywhere;user-select:text}
+        .generated-output-note{margin-top:7px;color:var(--text-secondary);font-size:11px;line-height:1.45}
     </style>
 </head>
 <body>
@@ -858,6 +867,13 @@
                 <input type="hidden" id="output_format" name="output_format" value="old">
                 <div style="margin-top: 6px; font-size: 12px; color: var(--text-secondary);">
                     New and Fresh formats use Extended TXT (with tp|bonus|tax). Generate it from the home page.
+                </div>
+                <label id="onlinePublishOption" style="display:block;margin-top:11px;font-size:13px;font-weight:600;cursor:pointer;">
+                    <input type="checkbox" id="publishOnlineOnGenerate" style="width:16px;height:16px;vertical-align:middle;margin-right:6px;">
+                    Generate online link as well
+                </label>
+                <div id="onlinePublishHint" style="margin:4px 0 0 23px;font-size:11px;color:var(--text-secondary);">
+                    Opens Med List Online and publishes this file. Existing guest and vendor publishing limits still apply.
                 </div>
             </div>
 
@@ -1036,29 +1052,7 @@
                 <div class="result-card" id="resultCard">
                     <div id="resultMessage"></div>
                 </div>
-                <div class="result-buttons" id="resultButtonsOld">
-                    <button class="btn btn-primary" onclick="previewHTML()">
-                        👁️ Preview HTML (Old)
-                    </button>
-                    <button class="btn btn-success" onclick="downloadHTML()">
-                        ⬇️ Download HTML (Old)
-                    </button>
-                    <button class="btn btn-primary" onclick="shareHTML('old')">📤 Share HTML (Old)</button>
-                </div>
-                <div class="result-buttons" id="resultButtonsNew" style="display: none; margin-top: 8px;">
-                    <button class="btn btn-primary" onclick="previewHTMLNew()">
-                        👁️ Preview HTML (New)
-                    </button>
-                    <button class="btn btn-success" onclick="downloadHTMLNew()">
-                        ⬇️ Download HTML (New)
-                    </button>
-                    <button class="btn btn-primary" onclick="shareHTML('new')">📤 Share HTML (New)</button>
-                </div>
-                <div class="result-buttons" id="resultButtonsFresh" style="display:none;margin-top:8px;">
-                    <button class="btn btn-primary" onclick="previewGenerated('fresh')">👁️ Preview HTML (Fresh)</button>
-                    <button class="btn btn-success" onclick="downloadGenerated('fresh')">⬇️ Download HTML (Fresh)</button>
-                    <button class="btn btn-primary" onclick="shareHTML('fresh')">📤 Share HTML (Fresh)</button>
-                </div>
+                <div id="generatedHistory" aria-live="polite"></div>
             </div>
         </div>
     </div>
@@ -1190,6 +1184,9 @@
             document.getElementById('btnFmtBoth').classList.toggle('active', fmt === 'both');
             const themeSection = document.getElementById('freshThemeSection');
             if (themeSection) themeSection.style.display = fmt === 'fresh' ? 'block' : 'none';
+            const onlineOption = document.getElementById('onlinePublishOption');
+            if (onlineOption) onlineOption.style.display = fmt === 'both' ? 'none' : 'block';
+            if (fmt === 'both') document.getElementById('publishOnlineOnGenerate').checked = false;
             updateFilenamePreview();
         }
 
@@ -1728,6 +1725,13 @@
                 return;
             }
 
+            const selectedFormat = document.getElementById('output_format').value;
+            const publishOnGenerate = selectedFormat !== 'both' &&
+                document.getElementById('publishOnlineOnGenerate').checked;
+            // Open synchronously from the Generate button click so mobile browsers
+            // do not block the publisher popup after the generation request awaits.
+            const pendingPublisherSession = publishOnGenerate ? createPublisherSession() : null;
+
             const formData = new FormData();
             const blob = new Blob([text], { type: 'text/plain' });
             formData.append('file', blob, 'data.txt');
@@ -1736,84 +1740,87 @@
             formData.append('title', titleInput.value);
             formData.append('whatsapp_number', whatsappInput.value);
             formData.append('list_type', document.getElementById('list_type').value);
-            formData.append('output_format', document.getElementById('output_format').value);
+            formData.append('output_format', selectedFormat);
             const freshTheme = document.getElementById('fresh_theme');
-            if (document.getElementById('output_format').value === 'fresh' && freshTheme && freshTheme.value) {
+            if (selectedFormat === 'fresh' && freshTheme && freshTheme.value) {
                 formData.append('fresh_theme', freshTheme.value);
             }
             formData.append('message', document.getElementById('message').value);
             formData.append('sort_order', currentPreviewSort);
 
-            // Optional company logo (current generation only)
             if (logoInput.files.length) formData.append('logo', logoInput.files[0]);
-
-            // Send preserve end marks option
             const preserveEndMarks = document.getElementById('preserveEndMarks');
             formData.append('preserve_end_marks', preserveEndMarks && preserveEndMarks.checked ? '1' : '0');
 
             loading.style.display = 'block';
-            result.style.display = 'none';
+            result.style.display = generatedOutputs.size ? 'block' : 'none';
             generateBtn.disabled = true;
 
             try {
-                const response = await fetch('/generate-html', {
-                    method: 'POST',
-                    body: formData
-                });
-
+                const response = await fetch('/generate-html', { method: 'POST', body: formData });
                 const data = await response.json();
                 if (!response.ok || !data.success) throw new Error(data.error || 'Could not generate HTML');
+
                 const [oldHtml, newHtml, freshHtml] = await Promise.all([
-                    unpackGeneratedHTML(data.old_file), unpackGeneratedHTML(data.new_file),
+                    unpackGeneratedHTML(data.old_file),
+                    unpackGeneratedHTML(data.new_file),
                     unpackGeneratedHTML(data.fresh_file)
                 ]);
-                window._generatedHTML = {
-                    old: oldHtml ? {name: data.old_filename, html: oldHtml} : null,
-                    new: newHtml ? {name: data.new_filename, html: newHtml} : null,
-                    fresh: freshHtml ? {name: data.fresh_filename, html: freshHtml} : null
-                };
 
-                loading.style.display = 'none';
-                result.style.display = 'block';
+                const outputs = [
+                    {kind:'old', name:data.old_filename, html:oldHtml},
+                    {kind:'new', name:data.new_filename, html:newHtml},
+                    {kind:'fresh', name:data.fresh_filename, html:freshHtml}
+                ].filter(item => item.name && item.html);
 
-                if (data.success) {
-                    _incrementListNo();
-                    resultCard.className = 'result-card';
-                    const oldName = data.old_filename || '';
-                    const newName = data.new_filename || '';
-                    window._oldToken = data.old_token || '';
-                    window._newToken = data.new_token || '';
-                    let fileLine = '';
-                    if (oldName && newName) {
-                        fileLine = `<small>Files: ${oldName} &amp; ${newName}</small>`;
-                    } else {
-                        fileLine = `<small>File: ${data.filename}</small>`;
-                    }
-                    resultMessage.innerHTML = `<strong>✓ Success!</strong> Generated HTML with ${data.count} items<br>${fileLine}`;
-                    document.getElementById('resultButtonsOld').style.display = oldName ? 'flex' : 'none';
-                    document.getElementById('resultButtonsNew').style.display = newName ? 'flex' : 'none';
-                    document.getElementById('resultButtonsFresh').style.display = data.fresh_filename ? 'flex' : 'none';
-                } else {
-                    resultCard.className = 'result-card error';
-                    const errNode = document.createElement('span');
-                    errNode.textContent = data.error;
-                    resultMessage.innerHTML = '<strong>✗ Error:</strong> ';
-                    resultMessage.appendChild(errNode);
-                    document.getElementById('resultButtonsOld').style.display = 'none';
-                    document.getElementById('resultButtonsNew').style.display = 'none';
-                    document.getElementById('resultButtonsFresh').style.display = 'none';
+                if (!outputs.length) throw new Error('The server did not return a generated HTML file.');
+
+                _incrementListNo();
+                window._oldToken = data.old_token || '';
+                window._newToken = data.new_token || '';
+
+                const canPublishSingleFile = selectedFormat !== 'both' && outputs.length === 1;
+                const records = outputs.map(item => {
+                    const record = {
+                        id: 'generated-' + (++generatedOutputSequence),
+                        kind: item.kind,
+                        name: item.name,
+                        html: item.html,
+                        publishable: canPublishSingleFile,
+                        onlineUrl: '',
+                        publishStatus: '',
+                        publisherSession: null,
+                        element: null
+                    };
+                    generatedOutputs.set(record.id, record);
+                    renderGeneratedOutput(record);
+                    return record;
+                });
+
+                if (pendingPublisherSession) {
+                    if (canPublishSingleFile) attachPublisherSession(records[0], pendingPublisherSession);
+                    else closePublisherSession(pendingPublisherSession);
                 }
-            } catch (error) {
+
+                const resultCard = document.getElementById('resultCard');
+                const resultMessage = document.getElementById('resultMessage');
+                resultCard.className = 'result-card';
+                resultMessage.textContent = '✓ Success! Generated HTML with ' + data.count +
+                    ' items. Added ' + records.length + ' file' + (records.length === 1 ? '' : 's') +
+                    ' below. Previous generated files remain available in this session.';
                 loading.style.display = 'none';
                 result.style.display = 'block';
+            } catch (error) {
+                if (pendingPublisherSession) closePublisherSession(pendingPublisherSession);
+                loading.style.display = 'none';
+                result.style.display = 'block';
+                const resultCard = document.getElementById('resultCard');
+                const resultMessage = document.getElementById('resultMessage');
                 resultCard.className = 'result-card error';
-                const catchNode = document.createElement('span');
-                catchNode.textContent = error.message;
-                resultMessage.innerHTML = '<strong>✗ Error:</strong> ';
-                resultMessage.appendChild(catchNode);
+                resultMessage.textContent = '✗ Error: ' + (error.message || 'Could not generate HTML');
+            } finally {
+                generateBtn.disabled = false;
             }
-
-            generateBtn.disabled = false;
         }
 
         async function unpackGeneratedHTML(payload) {
@@ -1826,14 +1833,188 @@
             return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
         }
 
-        function generatedFile(kind) {
-            const file = window._generatedHTML && window._generatedHTML[kind];
-            if (!file) { alert('Generate the HTML file again before opening it.'); return null; }
-            return new File([file.html], file.name, {type: 'text/html'});
+        let generatedOutputSequence = 0;
+        const generatedOutputs = new Map();
+        const generatedHistory = document.getElementById('generatedHistory');
+        const PUBLISHER_ORIGIN = 'https://med-list-online.vercel.app';
+        const PUBLISHER_HOME = PUBLISHER_ORIGIN + '/?handoff=1';
+        const publisherSessions = new Set();
+
+        function generatedFile(id) {
+            const record = generatedOutputs.get(id);
+            if (!record) { alert('This generated file is no longer available. Generate it again.'); return null; }
+            return new File([record.html], record.name, {type:'text/html'});
         }
 
-        function downloadGenerated(kind) {
-            const file = generatedFile(kind);
+        function makeOutputButton(label, callback, style) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = style || 'output-primary';
+            button.textContent = label;
+            button.addEventListener('click', callback);
+            return button;
+        }
+
+        function renderGeneratedOutput(record) {
+            const card = document.createElement('section');
+            card.className = 'generated-output-card';
+            const heading = document.createElement('div');
+            heading.className = 'generated-output-heading';
+            heading.textContent = record.name + (record.publishable ? '' : ' · Both generation');
+            const actions = document.createElement('div');
+            actions.className = 'generated-output-actions';
+
+            actions.append(
+                makeOutputButton('Preview HTML', () => previewGenerated(record.id), 'output-primary'),
+                makeOutputButton('Download HTML', () => downloadGenerated(record.id), 'output-secondary'),
+                makeOutputButton('Share HTML File', () => shareHTMLFile(record.id), 'output-primary')
+            );
+
+            if (record.publishable) {
+                actions.append(makeOutputButton(
+                    record.onlineUrl ? 'Online Link Created' : 'Generate Online Link Now',
+                    () => publishGeneratedOnline(record.id),
+                    'output-online'
+                ));
+            }
+
+            if (record.onlineUrl) {
+                actions.append(
+                    makeOutputButton('Copy Link', () => copyOnlineLink(record.id), 'output-secondary'),
+                    makeOutputButton('Share Online Link', () => shareOnlineLink(record.id), 'output-primary'),
+                    makeOutputButton('Share Both', () => shareFileAndLink(record.id), 'output-online')
+                );
+                const open = document.createElement('a');
+                open.href = record.onlineUrl;
+                open.target = '_blank';
+                open.rel = 'noopener';
+                open.className = 'output-secondary';
+                open.textContent = 'Open Link';
+                actions.append(open);
+            }
+
+            card.append(heading, actions);
+            if (record.onlineUrl) {
+                const url = document.createElement('div');
+                url.className = 'generated-output-url';
+                url.textContent = record.onlineUrl;
+                card.append(url);
+            }
+            if (record.publishStatus) {
+                const note = document.createElement('div');
+                note.className = 'generated-output-note';
+                note.textContent = record.publishStatus;
+                card.append(note);
+            }
+            if (record.element && record.element.parentNode) record.element.replaceWith(card);
+            else generatedHistory.append(card);
+            record.element = card;
+        }
+
+        function createPublisherSession() {
+            const popup = window.open(PUBLISHER_HOME, '_blank');
+            if (!popup) {
+                alert('The browser blocked the publisher window. Allow pop-ups for Med List, then try again.');
+                return null;
+            }
+            const session = {popup, record:null, ready:false, sent:false};
+            publisherSessions.add(session);
+            return session;
+        }
+
+        function closePublisherSession(session) {
+            if (!session) return;
+            publisherSessions.delete(session);
+            try { if (session.popup && !session.popup.closed) session.popup.close(); } catch (_) {}
+            if (session.record) session.record.publisherSession = null;
+        }
+
+        function attachPublisherSession(record, session) {
+            if (!record || !session) return;
+            session.record = record;
+            record.publisherSession = session;
+            record.publishStatus = 'Waiting for Med List Online…';
+            renderGeneratedOutput(record);
+            sendGeneratedFileWhenReady(session);
+        }
+
+        function sendGeneratedFileWhenReady(session) {
+            if (!session || !session.ready || session.sent || !session.record) return;
+            try {
+                session.popup.postMessage(
+                    {type:'med-list-export', file:generatedFile(session.record.id), autoPublish:true},
+                    PUBLISHER_ORIGIN
+                );
+                session.sent = true;
+                session.record.publishStatus = 'Publishing this HTML file to Med List Online…';
+                renderGeneratedOutput(session.record);
+            } catch (_) {
+                session.record.publishStatus = 'Could not send the file. Choose Generate Online Link Now to retry.';
+                renderGeneratedOutput(session.record);
+            }
+        }
+
+        window.addEventListener('message', function(event) {
+            if (event.origin !== PUBLISHER_ORIGIN) return;
+            for (const session of Array.from(publisherSessions)) {
+                if (event.source !== session.popup) continue;
+                if (event.data && event.data.type === 'med-list-publisher-ready') {
+                    session.ready = true;
+                    sendGeneratedFileWhenReady(session);
+                } else if (event.data && event.data.type === 'med-list-publish-error') {
+                    if (!session.record) continue;
+                    session.record.publishStatus = String(event.data.message || 'Publishing failed. Check the Med List Online window.');
+                    renderGeneratedOutput(session.record);
+                } else if (event.data && event.data.type === 'med-list-published') {
+                    const path = String(event.data.path || '');
+                    let url;
+                    try { url = new URL(path, PUBLISHER_ORIGIN); } catch (_) { continue; }
+                    if (url.origin !== PUBLISHER_ORIGIN || !/^\/list\/[a-z0-9-]{1,80}$/.test(url.pathname)) continue;
+                    const record = session.record;
+                    if (!record) continue;
+                    record.onlineUrl = url.href;
+                    record.publishStatus = 'Online link created successfully.';
+                    record.publisherSession = null;
+                    publisherSessions.delete(session);
+                    renderGeneratedOutput(record);
+                }
+            }
+        });
+
+        function publishGeneratedOnline(id) {
+            const record = generatedOutputs.get(id);
+            if (!record || !record.publishable) return;
+            if (record.onlineUrl) {
+                copyOnlineLink(id);
+                return;
+            }
+            if (record.publisherSession && !record.publisherSession.popup.closed) {
+                record.publisherSession.popup.focus();
+                return;
+            }
+            const session = createPublisherSession();
+            if (session) attachPublisherSession(record, session);
+        }
+
+        function previewGenerated(id) {
+            const file = generatedFile(id);
+            if (!file) return;
+            const record = generatedOutputs.get(id);
+            let dialog = document.getElementById('generatedPreviewDialog');
+            if (!dialog) {
+                dialog = document.createElement('dialog');
+                dialog.id = 'generatedPreviewDialog';
+                dialog.style.cssText = 'inset:0;margin:auto;width:min(96vw,920px);max-width:none;height:min(92dvh,900px);max-height:none;padding:12px;border:0;border-radius:12px;background:#fff';
+                dialog.innerHTML = '<button type="button" style="padding:10px;margin-bottom:8px" id="closeGeneratedPreview">Close preview</button><iframe title="Generated HTML preview" sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals" style="width:100%;height:calc(100% - 55px);border:1px solid #aaa"></iframe>';
+                document.body.appendChild(dialog);
+                dialog.querySelector('#closeGeneratedPreview').onclick = () => dialog.close();
+            }
+            dialog.querySelector('iframe').srcdoc = record.html;
+            dialog.showModal();
+        }
+
+        function downloadGenerated(id) {
+            const file = generatedFile(id);
             if (!file) return;
             if (window.MedListNativeShare) {
                 file.arrayBuffer().then(bytes => {
@@ -1855,43 +2036,86 @@
             }
         }
 
-        function previewGenerated(kind) {
-            const file = generatedFile(kind);
-            if (!file) return;
-            let dialog = document.getElementById('generatedPreviewDialog');
-            if (!dialog) {
-                dialog = document.createElement('dialog');
-                dialog.id = 'generatedPreviewDialog';
-                dialog.style.cssText = 'inset:0;margin:auto;width:min(96vw,920px);max-width:none;height:min(92dvh,900px);max-height:none;padding:12px;border:0;border-radius:12px;background:#fff';
-                dialog.innerHTML = '<button type="button" style="padding:10px;margin-bottom:8px" id="closeGeneratedPreview">Close preview</button><iframe title="Generated HTML preview" sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals" style="width:100%;height:calc(100% - 55px);border:1px solid #aaa"></iframe>';
-                document.body.appendChild(dialog);
-                dialog.querySelector('#closeGeneratedPreview').onclick = () => dialog.close();
+        async function sendNativeShare(action, file, text) {
+            const payload = {action, text:text || ''};
+            if (file) {
+                payload.filename = file.name;
+                const bytes = new Uint8Array(await file.arrayBuffer());
+                let encoded = '';
+                for (let i = 0; i < bytes.length; i += 8192)
+                    encoded += String.fromCharCode(...bytes.subarray(i, i + 8192));
+                payload.data_b64 = btoa(encoded);
             }
-            dialog.querySelector('iframe').srcdoc = window._generatedHTML[kind].html;
-            dialog.showModal();
+            window.MedListNativeShare.postMessage(JSON.stringify(payload));
         }
 
-        async function shareHTML(kind) {
-            const file = generatedFile(kind);
+        async function shareHTMLFile(id) {
+            const file = generatedFile(id);
             if (!file) return;
             if (window.MedListNativeShare) {
-                const data = new Uint8Array(await file.arrayBuffer());
-                let encoded = '';
-                for (let i = 0; i < data.length; i += 8192)
-                    encoded += String.fromCharCode(...data.subarray(i, i + 8192));
-                window.MedListNativeShare.postMessage(JSON.stringify({action:'share', filename:file.name, data_b64:btoa(encoded)}));
+                try { await sendNativeShare('share', file, ''); }
+                catch (_) { alert('Sharing failed. Please try again.'); }
             } else if (navigator.canShare && navigator.canShare({files:[file]})) {
-                try { await navigator.share({files:[file], title:'MedList HTML'}); }
+                try { await navigator.share({files:[file], title:'Med List HTML'}); }
                 catch (e) { if (e.name !== 'AbortError') alert('Sharing failed. Download the HTML file and share it from Files.'); }
             } else {
                 alert('Download the HTML file and share it from Files on this device.');
             }
         }
 
-        function previewHTML() { previewGenerated('old'); }
-        function previewHTMLNew() { previewGenerated('new'); }
-        function downloadHTML() { downloadGenerated('old'); }
-        function downloadHTMLNew() { downloadGenerated('new'); }
+        async function copyOnlineLink(id) {
+            const record = generatedOutputs.get(id);
+            if (!record || !record.onlineUrl) return;
+            try {
+                if (navigator.clipboard && window.isSecureContext) await navigator.clipboard.writeText(record.onlineUrl);
+                else {
+                    const area = document.createElement('textarea');
+                    area.value = record.onlineUrl;
+                    area.style.position = 'fixed';
+                    area.style.opacity = '0';
+                    document.body.append(area);
+                    area.select();
+                    const copied = document.execCommand('copy');
+                    area.remove();
+                    if (!copied) throw new Error('Copy unavailable');
+                }
+                record.publishStatus = 'Online link copied.';
+            } catch (_) {
+                record.publishStatus = 'Copy was blocked. Select the link shown above to copy it.';
+            }
+            renderGeneratedOutput(record);
+        }
+
+        async function shareOnlineLink(id) {
+            const record = generatedOutputs.get(id);
+            if (!record || !record.onlineUrl) return;
+            if (window.MedListNativeShare) {
+                try { await sendNativeShare('share_link', null, record.onlineUrl); }
+                catch (_) { alert('Sharing the link failed. Please try again.'); }
+            } else if (navigator.share) {
+                try { await navigator.share({title:'Med List Online', text:record.onlineUrl}); }
+                catch (e) { if (e.name !== 'AbortError') alert('Sharing failed. Copy the link instead.'); }
+            } else {
+                await copyOnlineLink(id);
+                alert('Sharing is not available on this device. The link has been copied instead.');
+            }
+        }
+
+        async function shareFileAndLink(id) {
+            const record = generatedOutputs.get(id);
+            const file = generatedFile(id);
+            if (!record || !file || !record.onlineUrl) return;
+            if (window.MedListNativeShare) {
+                try { await sendNativeShare('share_both', file, record.onlineUrl); }
+                catch (_) { alert('Sharing the file and link failed. Please try again.'); }
+            } else if (navigator.canShare && navigator.canShare({files:[file]}) && navigator.share) {
+                try { await navigator.share({title:'Med List HTML and Online Link', text:record.onlineUrl, files:[file]}); }
+                catch (e) { if (e.name !== 'AbortError') alert('Sharing failed. Share the file and link separately.'); }
+            } else {
+                await copyOnlineLink(id);
+                alert('This device cannot share a file and link together. The link has been copied; share the HTML file separately.');
+            }
+        }
 
         function _incrementListNo() {
             const input = document.getElementById('list_no');
