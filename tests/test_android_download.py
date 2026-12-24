@@ -26,7 +26,7 @@ class AndroidDownloadTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data, apk)
         self.assertEqual(response.mimetype, 'application/vnd.android.package-archive')
-        self.assertIn('attachment; filename=MedList-Native.apk', response.headers['Content-Disposition'])
+        self.assertIn('attachment; filename=MedList-Main.apk', response.headers['Content-Disposition'])
         self.assertEqual(response.headers['Cache-Control'], 'no-store')
         self.assertNotIn('Location', response.headers)
         self.assertNotIn('Set-Cookie', response.headers)
