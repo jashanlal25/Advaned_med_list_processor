@@ -27,6 +27,14 @@ class GenericMedicineExtractorTests(unittest.TestCase):
         self.assertEqual([row["name"] for row in rows],
                          ["CALAMOX 625MG TAB", "ARINAC FORTE TAB"])
 
+    def test_bonus_only_column_does_not_become_a_discount(self):
+        html = """<table><tr><th>Medicine</th><th>Trade Price</th><th>Bonus Scheme</th></tr>
+        <tr><td>CALAMOX 625MG</td><td>200</td><td>10+1</td></tr></table>"""
+        rows, _ = extract_generic_medicine_rows(html)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["discount"], "")
+        self.assertEqual(rows[0]["bonus"], "10+1")
+
     def test_detects_headers_rendered_as_td_cells(self):
         html = """<table><tr><td>Code</td><td>Name</td><td>Discount</td></tr>
         <tr><td>001</td><td>CEFSPAN 200MG</td><td>10%</td></tr></table>"""
