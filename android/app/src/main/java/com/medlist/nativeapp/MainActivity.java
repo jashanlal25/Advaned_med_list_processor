@@ -432,9 +432,24 @@ public final class MainActivity extends Activity {
                 if (finished[0]) return;
                 if (!documents.isEmpty()) finishCapture.run();
                 else {
-                    sendTehseenError(reply, requestId,
-                        "The supplier page loaded, but no medicine table was detected within 60 seconds. Check the link or sign-in requirement.");
-                    cleanup.run();
+                    String diagnosticScript = "(function(){try{var rows=Array.from(document.querySelectorAll('table tr'));return JSON.stringify({readyState:document.readyState,title:(document.title||'').slice(0,80),tableCount:document.querySelectorAll('table').length,rowCount:rows.length,frameCount:document.querySelectorAll('iframe,frame').length,bodyTextLength:(document.body&&document.body.innerText||'').length,rowClasses:Array.from(new Set(rows.map(function(r){return String(r.className||'').trim();}).filter(Boolean))).slice(0,12)});}catch(e){return JSON.stringify({error:String(e&&e.message||e)});}})()";
+                    capture.evaluateJavascript(diagnosticScript, diagnosticResult -> {
+                        String details = "captureDiagnostics=unavailable";
+                        try {
+                            Object decoded = new org.json.JSONTokener(diagnosticResult).nextValue();
+                            JSONObject data = decoded instanceof String ? new JSONObject((String) decoded) : (JSONObject) decoded;
+                            details = "readyState=" + data.optString("readyState", "unknown")
+                                + "; title=" + data.optString("title", "unknown")
+                                + "; tables=" + data.optInt("tableCount", -1)
+                                + "; tableRows=" + data.optInt("rowCount", -1)
+                                + "; frames=" + data.optInt("frameCount", -1)
+                                + "; bodyTextLength=" + data.optInt("bodyTextLength", -1)
+                                + "; rowClasses=" + data.optJSONArray("rowClasses");
+                        } catch (Exception ignored) {}
+                        sendTehseenError(reply, requestId,
+                            "The supplier page loaded, but no medicine rows were captured within 60 seconds. Check whether the link needs sign-in or uses a non-table layout. " + details);
+                        cleanup.run();
+                    });
                 }
             }, 60000);
 
