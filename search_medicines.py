@@ -201,9 +201,36 @@ class MedicineSearcher:
                             discount = col_text
 
                 if medicine_name:
+                    code = columns[0].text.strip() if name_col_idx > 0 else ''
+                    bonus = ''
+                    bonus_index = -1
+                    for i, column in enumerate(columns):
+                        if i == name_col_idx:
+                            continue
+                        value = column.text.strip()
+                        if re.search(r'\b\d+\s*\+\s*\d+\b', value):
+                            bonus = value
+                            bonus_index = i
+                            break
+                    tp = columns[5].text.strip() if len(columns) > 5 else ''
+                    tax = columns[6].text.strip() if len(columns) > 6 else ''
+                    if not tp:
+                        numeric_values = []
+                        for i, column in enumerate(columns):
+                            if i in (name_col_idx, bonus_index) or '%' in column.text:
+                                continue
+                            value = column.text.strip()
+                            if re.fullmatch(r'(?:rs\\.?|pkr|inr|usd|aed)?\\s*[₹$€£]?\\s*-?\\d[\\d,.]*', value, re.IGNORECASE):
+                                numeric_values.append(value)
+                        if numeric_values:
+                            tp = numeric_values[-1]
                     medicines.append({
                         'name': medicine_name,
                         'discount': discount,
+                        'code': code,
+                        'tp': tp,
+                        'bonus': bonus,
+                        'tax': tax or '0.00',
                         'raw_data': str(item)
                     })
 
