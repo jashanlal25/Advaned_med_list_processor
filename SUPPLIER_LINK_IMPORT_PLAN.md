@@ -35,6 +35,7 @@ Extend the existing Med List Android app so a supplier offer link can be capture
 - Generic capture is client-side in the Android app; arbitrary supplier URLs are not fetched by the Flask server. The generic path requires a public HTTPS page.
 - Tehseen and Anas retain their existing specialized paths.
 - The captured HTML is saved through the existing IndexedDB Files ready batch. The user still presses Process.
+- The 1.5.10 test wrapper currently points to an older Vercel preview origin. Before the consolidated APK is built, its test origin must be verified or replaced with a preview serving this feature branch; the production origin must not be changed.
 - Pages requiring interactive sign-in, CAPTCHA, or a non-table layout may need a dedicated supplier adapter. A failed generic capture should report diagnostics rather than guess medicine rows.
 
 ## Build policy
