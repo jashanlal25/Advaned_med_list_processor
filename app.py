@@ -320,6 +320,31 @@ def process_htm_content(html_content, decrease_value=1, stock_format=False, new_
                     'tax': _fmt_tp(tax_text) or "0.00",
                 })
 
+    # Unknown supplier layouts use the shared conservative extractor only
+    # when the established item-row and item parsers found nothing.
+    if not results and not new_format:
+        from medicine_html_extractor import extract_generic_medicine_rows
+        generic_rows, _diagnostics = extract_generic_medicine_rows(html_content)
+        for row in generic_rows:
+            original_discount = row.get('discount') or row.get('bonus') or '0.00%'
+            discount_rate = original_discount
+            match = re.search(r'^(\\s*-?\\d+(?:\\.\\d+)?)\\s*%', original_discount)
+            if match and not re.search(r'\\d\\s*NET\\b', row.get('bonus', ''), re.IGNORECASE):
+                try:
+                    rate = float(match.group(1)) - decrease_value
+                    ending = '' if discount_end_mark == 'keep' else discount_end_mark
+                    discount_rate = f"{rate:.2f}%{ending}"
+                except ValueError:
+                    pass
+            results.append({
+                'name': row['name'].title(),
+                'discount': discount_rate,
+                'code': row.get('code', ''),
+                'tp': _fmt_tp(row.get('tp', '')),
+                'bonus': row.get('bonus', ''),
+                'tax': _fmt_tp(row.get('tax', '')) or '0.00',
+            })
+
     return results
 
 def generate_text_output(results, separator=',', extended=False):
