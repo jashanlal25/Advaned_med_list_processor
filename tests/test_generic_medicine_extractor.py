@@ -83,6 +83,23 @@ class GenericMedicineExtractorTests(unittest.TestCase):
         self.assertEqual(rows[0]["tp"], "250.00")
         self.assertEqual(rows[0]["tax"], "18")
 
+    def test_searcher_normalizes_legacy_item_row_fields(self):
+        html = """<table><tr class="item"><td>MED-22</td><td>CALAMOX 625MG</td>
+        <td>10</td><td>12%</td><td>10+1</td><td>250.00</td><td>18</td></tr></table>"""
+        with tempfile.NamedTemporaryFile("w", suffix=".htm", delete=False, encoding="utf-8") as handle:
+            handle.write(html)
+            path = handle.name
+        try:
+            rows = MedicineSearcher().extract_medicines_from_html(path)
+        finally:
+            os.unlink(path)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["code"], "MED-22")
+        self.assertEqual(rows[0]["discount"], "12%")
+        self.assertEqual(rows[0]["bonus"], "10+1")
+        self.assertEqual(rows[0]["tp"], "250.00")
+        self.assertEqual(rows[0]["tax"], "18")
+
     def test_searcher_scans_generic_tables_beside_new_format_rows(self):
         html = """<table><tr class="item-row" data-name="CALAMOX 625MG"
         data-code="MED-22" data-tp="250.00" data-disc="0" data-bonus="10+1"
