@@ -86,7 +86,7 @@ def deduplicate_html_tables(html):
             duplicates += 1
         else:
             seen.add(signature)
-    return str(soup), duplicates
+    return (str(soup) if duplicates else (html or "")), duplicates
 
 
 def extract_generic_medicine_rows(html):
