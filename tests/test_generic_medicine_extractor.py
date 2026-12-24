@@ -7,7 +7,7 @@ from medicine_html_extractor import extract_generic_medicine_rows
 class GenericMedicineExtractorTests(unittest.TestCase):
     def test_extracts_header_mapped_columns_in_nonstandard_order(self):
         html = """<table><thead><tr><th>Product Code</th><th>Trade Price</th>
-        <th>Product Description</th><th>GST</th><th>Offer</th><th>Disc %</th></tr></thead>
+        <th>Product Description</th><th>GST</th><th>Bonus Scheme</th><th>Disc %</th></tr></thead>
         <tbody><tr><td>AB-102</td><td>250.00</td><td>AMOXICILLIN 500MG CAPSULE</td>
         <td>18</td><td>10+1</td><td>12%</td></tr></tbody></table>"""
         rows, stats = extract_generic_medicine_rows(html)
