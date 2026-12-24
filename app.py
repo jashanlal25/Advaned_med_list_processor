@@ -158,6 +158,8 @@ def process_htm_content(html_content, decrease_value=1, stock_format=False, new_
     Each result also carries the extra fields needed by the new-format generator:
     code, tp, bonus, tax. Tax defaults to '0.00' when the input does not carry it.
     """
+    from medicine_html_extractor import deduplicate_html_tables
+    html_content, _duplicate_tables = deduplicate_html_tables(html_content)
     soup = BeautifulSoup(html_content, "html.parser")
     results = []
 
