@@ -52,3 +52,11 @@ assert.match(source, /window===window\.top/);
 assert.match(source, /window\['TehseenFrameCapture'\]\.postMessage/);
 assert.match(source, /!mainFrame/);
 assert.match(source, /frameUri\.getPath\(\)/);
+
+
+// Do not send the first partial render; wait for the frame to finish loading
+// and for its DOM to remain quiet before serializing the full offer table.
+assert.match(source, /loaded=document\.readyState==='complete'/);
+assert.match(source, /setTimeout\(send,2500\)/);
+assert.match(source, /new MutationObserver\(schedule\)/);
+assert.doesNotMatch(source, /new MutationObserver\(send\)/);
