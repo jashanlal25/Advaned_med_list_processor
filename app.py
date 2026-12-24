@@ -331,7 +331,7 @@ def process_htm_content(html_content, decrease_value=1, stock_format=False, new_
             original_discount = row.get('discount') or '0.00%'
             discount_rate = original_discount
             match = re.search(r'^(\s*-?\d+(?:\.\d+)?)\s*%', original_discount)
-            if match and not re.search(r'\d\s*NET\b', row.get('bonus', ''), re.IGNORECASE):
+            if row.get('discount') and match and not re.search(r'\d\s*NET\b', row.get('bonus', ''), re.IGNORECASE):
                 try:
                     rate = float(match.group(1)) - decrease_value
                     after_percent = original_discount[match.end():].strip()
