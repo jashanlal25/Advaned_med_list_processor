@@ -109,6 +109,18 @@ public final class MainActivity extends Activity {
                     receiveGeneratedFile(message.getData());
                 });
         }
+        // Generic supplier capture is available only to the trusted MedList
+        // page. The isolated capture WebView returns inert HTML only; it exposes
+        // no privileged native operations to supplier pages.
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            WebViewCompat.addWebMessageListener(web, "MedListNativeGeneric",
+                Collections.singleton(ShareUpload.ORIGIN), (view, message, origin, mainFrame, reply) -> {
+                    if (!mainFrame || !ShareUpload.isTrusted(origin.toString()) ||
+                        !ShareUpload.isTrusted(view.getUrl()) || message.getData() == null) return;
+                    captureGenericSupplier(message.getData(), reply);
+                });
+        }
+
         // Tehseen blocks server-side requests with HTTP 403. Capture the
         // rendered offer in an isolated WebView; never expose a native bridge
         // to the supplier page itself.
@@ -317,6 +329,187 @@ public final class MainActivity extends Activity {
         synchronized (signals) {
             if (signals.size() < 30) signals.add(entry);
         }
+    }
+
+    private static boolean isSafeGenericSupplierPage(String value) {
+        try {
+            java.net.URI uri = new java.net.URI(value);
+            String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
+            if (!"https".equalsIgnoreCase(uri.getScheme()) || host.length() < 4 ||
+                !host.contains(".") || uri.getRawUserInfo() != null ||
+                uri.getRawFragment() != null || (uri.getPort() != -1 && uri.getPort() != 443))
+                return false;
+            if (host.equals("localhost") || host.endsWith(".localhost") ||
+                host.endsWith(".local") || host.endsWith(".internal") ||
+                host.matches("[0-9.]+") || host.contains(":")) return false;
+            return true;
+        } catch (Exception e) { return false; }
+    }
+
+    private void captureGenericSupplier(String rawMessage,
+            androidx.webkit.JavaScriptReplyProxy reply) {
+        final String target;
+        final String requestId;
+        try {
+            JSONObject request = new JSONObject(rawMessage);
+            if (!"capture".equals(request.getString("action")))
+                throw new IOException("Unknown capture action.");
+            requestId = request.getString("id");
+            target = request.getString("url");
+            if (target.length() > 2048 || !isSafeGenericSupplierPage(target))
+                throw new IOException("Use a public HTTPS supplier link.");
+        } catch (Exception e) {
+            sendTehseenError(reply, "", "Enter a valid public HTTPS supplier link.");
+            return;
+        }
+
+        runOnUiThread(() -> {
+            final WebView capture = new WebView(this);
+            WebSettings settings = capture.getSettings();
+            settings.setJavaScriptEnabled(true);
+            settings.setDomStorageEnabled(true);
+            settings.setLoadsImagesAutomatically(false);
+            settings.setBlockNetworkImage(true);
+            settings.setAllowFileAccess(false);
+            settings.setAllowContentAccess(false);
+            settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+            CookieManager.getInstance().setAcceptCookie(true);
+            CookieManager.getInstance().setAcceptThirdPartyCookies(capture, false);
+
+            final Handler handler = new Handler(Looper.getMainLooper());
+            final Map<String, String> documents = new LinkedHashMap<>();
+            final Map<String, Integer> rowCounts = new LinkedHashMap<>();
+            final boolean[] finished = {false};
+            final boolean[] pageFinished = {false};
+            final Runnable[] finishLater = new Runnable[1];
+            final Runnable cleanup = () -> {
+                if (finished[0]) return;
+                finished[0] = true;
+                handler.removeCallbacksAndMessages(null);
+                capture.stopLoading();
+                ViewGroup parent = (ViewGroup) capture.getParent();
+                if (parent != null) parent.removeView(capture);
+                capture.destroy();
+            };
+            final Runnable finishCapture = () -> {
+                if (finished[0]) return;
+                if (documents.isEmpty()) return;
+                StringBuilder archive = new StringBuilder("<!doctype html><html><head><meta charset=\"utf-8\"></head><body>");
+                int count = 0;
+                for (Map.Entry<String, String> entry : documents.entrySet()) {
+                    archive.append("<!-- captured supplier frame -->").append(entry.getValue());
+                    count += rowCounts.getOrDefault(entry.getKey(), 0);
+                    if (archive.length() > 12 * 1024 * 1024) {
+                        sendTehseenError(reply, requestId, "The supplier offer exceeds the 12 MB capture limit.");
+                        cleanup.run();
+                        return;
+                    }
+                }
+                archive.append("</body></html>");
+                try {
+                    JSONObject response = new JSONObject();
+                    response.put("id", requestId);
+                    response.put("count", count);
+                    response.put("html", archive.toString());
+                    reply.postMessage(response.toString());
+                } catch (JSONException ignored) {}
+                cleanup.run();
+            };
+            finishLater[0] = () -> {
+                if (finished[0] || !pageFinished[0] || documents.isEmpty()) return;
+                handler.postDelayed(finishCapture, 6000);
+            };
+            capture.setAlpha(0.01f);
+            capture.setClickable(false);
+            capture.setFocusable(false);
+            capture.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            ((ViewGroup) getWindow().getDecorView()).addView(capture,
+                new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+            handler.postDelayed(() -> {
+                if (finished[0]) return;
+                if (!documents.isEmpty()) finishCapture.run();
+                else {
+                    sendTehseenError(reply, requestId,
+                        "The supplier page loaded, but no medicine table was detected within 60 seconds. Check the link or sign-in requirement.");
+                    cleanup.run();
+                }
+            }, 60000);
+
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) &&
+                WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                WebViewCompat.addWebMessageListener(capture, "MedListGenericCapture",
+                    Collections.singleton("*"), (view, message, origin, mainFrame, frameReply) -> {
+                        if (finished[0] || message.getData() == null) return;
+                        try {
+                            java.net.URI originUri = new java.net.URI(origin.toString());
+                            JSONObject data = new JSONObject(message.getData());
+                            java.net.URI pageUri = new java.net.URI(data.optString("url", ""));
+                            String originHost = originUri.getHost() == null ? "" : originUri.getHost().toLowerCase(Locale.ROOT);
+                            String pageHost = pageUri.getHost() == null ? "" : pageUri.getHost().toLowerCase(Locale.ROOT);
+                            String html = data.optString("html", "");
+                            String frameKey = data.optString("frame", "");
+                            int count = data.optInt("count", 0);
+                            if (!"https".equalsIgnoreCase(originUri.getScheme()) ||
+                                !isSafeGenericSupplierPage(origin.toString() + "/") ||
+                                !isSafeGenericSupplierPage(pageUri.toString()) ||
+                                !originHost.equals(pageHost) || frameKey.isEmpty() ||
+                                count <= 0 || html.isEmpty() || html.length() > 12 * 1024 * 1024)
+                                return;
+                            documents.put(frameKey, html);
+                            rowCounts.put(frameKey, count);
+                            handler.removeCallbacks(finishCapture);
+                            finishLater[0].run();
+                        } catch (Exception ignored) { /* Ignore malformed frame messages. */ }
+                    });
+
+                String captureScript = "(function(){try{"
+                    + "if(location.protocol!=='https:')return;"
+                    + "var frameKey=window.__medlistCaptureFrameKey||(window.__medlistCaptureFrameKey=String(Date.now())+'-'+Math.random().toString(36).slice(2));"
+                    + "var lastHtml='',timer=null,loaded=document.readyState==='complete';"
+                    + "var send=function(){if(!loaded||!document.documentElement)return;"
+                    + "var rows=Array.from(document.querySelectorAll('table tr')).filter(function(r){"
+                    + "var cells=Array.from(r.querySelectorAll('td'));var values=cells.map(function(x){return (x.textContent||'').trim();});"
+                    + "if(r.classList.contains('item')||r.classList.contains('item-row'))return values.length>=2&&values.some(function(v){return /[A-Za-z]/.test(v);});"
+                    + "var hasName=values.some(function(v){return v.length>=3&&/[A-Za-z]/.test(v)&&!/^[A-Za-z]{0,3}[-/]?\\d{2,}[A-Za-z0-9/-]*$/.test(v);});"
+                    + "var hasOffer=values.some(function(v){return /%|^\\s*\\d[\\d,.]*\\s*$|\\b\\d+\\s*\\+\\s*\\d+\\b/i.test(v);});"
+                    + "return cells.length>=2&&hasName&&hasOffer;});"
+                    + "if(!rows.length)return;var html='<!doctype html>'+document.documentElement.outerHTML;if(html===lastHtml)return;lastHtml=html;"
+                    + "window['MedListGenericCapture'].postMessage(JSON.stringify({url:location.href,frame:frameKey,count:rows.length,html:html}));};"
+                    + "var schedule=function(){if(timer)clearTimeout(timer);timer=setTimeout(send,2500);};"
+                    + "window.addEventListener('load',function(){loaded=true;schedule();},{once:true});"
+                    + "new MutationObserver(schedule).observe(document,{childList:true,subtree:true,characterData:true,attributes:true});"
+                    + "if(loaded)schedule();"
+                    + "}catch(e){}})();";
+                WebViewCompat.addDocumentStartJavaScript(capture, captureScript, Collections.singleton("*"));
+            } else {
+                sendTehseenError(reply, requestId, "This Android System WebView does not support supplier capture. Please update Android System WebView.");
+                cleanup.run();
+                return;
+            }
+
+            capture.setWebViewClient(new WebViewClient() {
+                @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                    return !isSafeGenericSupplierPage(request.getUrl().toString());
+                }
+                @Override public void onPageFinished(WebView view, String url) {
+                    if (!isSafeGenericSupplierPage(url)) {
+                        sendTehseenError(reply, requestId, "The supplier redirected to an unsupported page.");
+                        cleanup.run();
+                        return;
+                    }
+                    pageFinished[0] = true;
+                    finishLater[0].run();
+                }
+                @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                    if (request.isForMainFrame() && !finished[0] && documents.isEmpty()) {
+                        sendTehseenError(reply, requestId, "The supplier page could not be loaded. Check your connection and link.");
+                        cleanup.run();
+                    }
+                }
+            });
+            capture.loadUrl(target);
+        });
     }
 
     private void captureTehseen(String rawMessage, androidx.webkit.JavaScriptReplyProxy reply) {
