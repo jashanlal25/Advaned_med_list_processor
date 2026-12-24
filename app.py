@@ -431,8 +431,9 @@ def _download_vendor_offer(url):
         # Decode only the known data format; never execute supplier JavaScript.
         from supplier_showcase import decode_showcase_html
         decoded_html = decode_showcase_html(html.decode('utf-8', errors='replace'))
-        if not decoded_html.rstrip().lower().endswith('</html>'):
-            raise ValueError('The supplier page is incomplete. Ask for a fresh offer link.')
+        # Supplier responses can contain a complete medicine table without the
+        # optional final HTML closing tag. Validate the actual expected table
+        # and medicine rows below instead of rejecting on document suffix.
         soup = BeautifulSoup(decoded_html, 'html.parser')
         table = soup.find('tbody', id=table_id)
         rows = table.find_all('tr', class_=row_class, recursive=False) if table else []
