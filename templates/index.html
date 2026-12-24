@@ -1479,9 +1479,9 @@
                 const host = u.hostname.toLowerCase();
                 if (u.protocol !== 'https:' || u.username || u.password || u.hash || (u.port && u.port !== '443')) return false;
                 if (host === 'anassystem.com')
-                    return /^\\/dotnetclients\\/s\\/[A-Za-z0-9_-]{8,128}$/.test(u.pathname) && !u.search;
+                    return /^\/dotnetclients\/s\/[A-Za-z0-9_-]{8,128}$/.test(u.pathname) && !u.search;
                 if (host === 'anas-system.com')
-                    return /^\\/clients\\/view\\/[0-9]{1,20}\\/[A-Fa-f0-9]{32}$/.test(u.pathname) &&
+                    return /^\/clients\/view\/[0-9]{1,20}\/[A-Fa-f0-9]{32}$/.test(u.pathname) &&
                         /^\\?expires=[0-9]{1,12}$/.test(u.search);
                 return false;
             } catch (_) { return false; }
@@ -1521,7 +1521,7 @@
             if (!standaloneMode || !window.SharedStore) return;
             const url = vendorOfferUrl.value.trim();
             if (!url) {
-                setVendorLinkStatus('Paste a Tehseen Traders or Anas System offer link first.', true);
+                setVendorLinkStatus('Paste a supplier's secure HTTPS offer link first.', true);
                 return;
             }
             fetchVendorLinkBtn.disabled = true;
