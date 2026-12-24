@@ -28,7 +28,7 @@ def download_android():
                 raise ValueError('Unexpected upstream status')
             data = upstream.read(MAX_APK_BYTES + 1)
             expected = upstream.headers.get('Content-Length')
-            if (len(data) > MAX_APK_BYTES or not data.startswith(b'PK\\x03\\x04')
+            if (len(data) > MAX_APK_BYTES or not data.startswith(b'PK\x03\x04')
                     or (expected is not None and len(data) != int(expected))):
                 raise ValueError('Invalid or incomplete APK response')
     except (URLError, OSError, ValueError, HTTPException) as error:
