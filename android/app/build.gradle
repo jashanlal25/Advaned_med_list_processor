@@ -2,6 +2,9 @@ plugins { id 'com.android.application' }
 android {
     namespace 'com.medlist.nativeapp'
     compileSdk 35
+    buildFeatures {
+        buildConfig true
+    }
     defaultConfig {
         // Dedicated test package: installs beside the existing MedList app.
         applicationId 'com.medlist.nativeapp.test'
