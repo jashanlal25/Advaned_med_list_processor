@@ -174,7 +174,16 @@ def extract_generic_medicine_rows(html):
             if scores:
                 score, good, name_index = max(scores)
                 if score < 0.6 or good < 2:
-                    name_index = None
+                    # Permit a single headerless medicine row only when its
+                    # shape includes a discount/bonus marker or a code + price.
+                    sample_cells = data_rows[0].find_all(["td", "th"], recursive=False) if data_rows else []
+                    sample_values = [_text(cell) for cell in sample_cells]
+                    has_offer_marker = any("%" in value or re.search(r"\b\d+\s*\+\s*\d+\b", value)
+                                            for value in sample_values)
+                    has_code_and_price = (name_index > 0 and
+                        any(_NUMERIC.fullmatch(value) for value in sample_values[name_index + 1:]))
+                    if not (width >= 3 and (has_offer_marker or has_code_and_price)):
+                        name_index = None
         if name_index is None:
             diagnostics["rows_rejected"] += len(data_rows)
             diagnostics["rejected_reasons"]["no_medicine_name_column"] += len(data_rows)
