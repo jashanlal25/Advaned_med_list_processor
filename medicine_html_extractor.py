@@ -6,12 +6,12 @@ module is a fallback for unfamiliar table layouts and never executes page script
 import re
 from bs4 import BeautifulSoup
 
-NAME_HEADERS = ("medicine", "product", "item name", "drug", "description", "particular", "product description", "product name", "medicine name", "name")
-CODE_HEADERS = ("code", "item code", "product code", "sku", "sr no", "sr#", "serial")
-DISCOUNT_HEADERS = ("discount", "disc", "disc %", "off %", "percentage")
-TP_HEADERS = ("tp", "trade price", "price", "rate", "unit price")
-BONUS_HEADERS = ("bonus", "scheme", "offer", "offer qty", "free", "quantity offer")
-TAX_HEADERS = ("tax", "gst", "sales tax")
+NAME_HEADERS = ("medicine", "product", "item", "item name", "drug", "description", "particular", "product description", "product name", "medicine name", "medicine description", "item description", "drug name", "brand name", "name")
+CODE_HEADERS = ("code", "item code", "product code", "product id", "item id", "item no", "product no", "sku", "stock code", "ref no", "sr no", "sr#", "serial")
+DISCOUNT_HEADERS = ("discount", "discount %", "discount%", "discount percent", "disc", "disc %", "disc%", "off %", "percentage")
+TP_HEADERS = ("tp", "trade price", "trade rate", "price", "rate", "unit price", "purchase price", "cost price")
+BONUS_HEADERS = ("bonus", "scheme", "offer", "offer qty", "free", "free qty", "bonus qty", "quantity offer")
+TAX_HEADERS = ("tax", "gst", "sales tax", "tax %", "gst %")
 _NUMERIC = re.compile(r"^[\s₹$€£]*-?\d[\d,]*(?:\.\d+)?\s*%?\s*$")
 _CODE = re.compile(r"^[A-Za-z]{0,3}[-/]?\d{2,}[A-Za-z0-9/-]*$")
 
