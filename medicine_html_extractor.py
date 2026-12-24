@@ -74,6 +74,7 @@ def extract_generic_medicine_rows(html):
     diagnostics = {
         "tables_seen": len(soup.find_all("table")), "tables_used": 0,
         "rows_seen": 0, "rows_extracted": 0, "rows_rejected": 0,
+        "rejected_reasons": {"no_medicine_name_column": 0, "row_not_medicine": 0},
         "strategy": "generic-table-fallback",
     }
     for table in soup.find_all("table"):
@@ -116,6 +117,7 @@ def extract_generic_medicine_rows(html):
                     name_index = None
         if name_index is None:
             diagnostics["rows_rejected"] += len(data_rows)
+            diagnostics["rejected_reasons"]["no_medicine_name_column"] += len(data_rows)
             continue
         used = False
         for row in data_rows:
@@ -123,6 +125,7 @@ def extract_generic_medicine_rows(html):
             record = _row_record(row, cells, indexes, name_index) if len(cells) > name_index else None
             if record is None:
                 diagnostics["rows_rejected"] += 1
+                diagnostics["rejected_reasons"]["row_not_medicine"] += 1
                 continue
             records.append(record)
             used = True
