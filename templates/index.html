@@ -1414,6 +1414,23 @@
         const tehseenPending = new Map();
         let tehseenSequence = 0;
         const tehseenBridge = window.MedListNativeTehseen;
+        const genericPending = new Map();
+        let genericSequence = 0;
+        const genericBridge = window.MedListNativeGeneric;
+        if (genericBridge && typeof genericBridge.postMessage === 'function') {
+            genericBridge.onmessage = function (event) {
+                let data;
+                try { data = JSON.parse(event.data); } catch (_) { return; }
+                const pending = genericPending.get(data.id);
+                if (!pending) return;
+                clearTimeout(pending.timer);
+                genericPending.delete(data.id);
+                if (data.error) pending.reject(new Error(data.error));
+                else if (typeof data.html === 'string' && Number(data.count) > 0)
+                    pending.resolve({html: data.html, count: Number(data.count)});
+                else pending.reject(new Error('The supplier page returned no medicine rows.'));
+            };
+        }
         if (tehseenBridge && typeof tehseenBridge.postMessage === 'function') {
             tehseenBridge.onmessage = function (event) {
                 let data;
@@ -1456,6 +1473,50 @@
             });
         }
 
+        function isAnasOfferUrl(raw) {
+            try {
+                const u = new URL(raw);
+                const host = u.hostname.toLowerCase();
+                if (u.protocol !== 'https:' || u.username || u.password || u.hash || (u.port && u.port !== '443')) return false;
+                if (host === 'anassystem.com')
+                    return /^\\/dotnetclients\\/s\\/[A-Za-z0-9_-]{8,128}$/.test(u.pathname) && !u.search;
+                if (host === 'anas-system.com')
+                    return /^\\/clients\\/view\\/[0-9]{1,20}\\/[A-Fa-f0-9]{32}$/.test(u.pathname) &&
+                        /^\\?expires=[0-9]{1,12}$/.test(u.search);
+                return false;
+            } catch (_) { return false; }
+        }
+        function isSafeGenericSupplierUrl(raw) {
+            try {
+                const u = new URL(raw);
+                const host = u.hostname.toLowerCase();
+                return u.protocol === 'https:' && !!host && host.includes('.') &&
+                    !u.username && !u.password && !u.hash && (!u.port || u.port === '443') &&
+                    !host.endsWith('.local') && !host.endsWith('.localhost') &&
+                    !host.endsWith('.internal') && host !== 'localhost' &&
+                    !/^[0-9.]+$/.test(host) && !host.includes(':');
+            } catch (_) { return false; }
+        }
+        function captureGenericSupplierOffer(raw) {
+            if (!isSafeGenericSupplierUrl(raw))
+                return Promise.reject(new Error('Enter a public HTTPS supplier link.'));
+            if (!genericBridge || typeof genericBridge.postMessage !== 'function')
+                return Promise.reject(new Error('Generic supplier-link capture requires the updated MedList Android test app.'));
+            return new Promise((resolve, reject) => {
+                const id = 'supplier-' + Date.now() + '-' + (++genericSequence);
+                const timer = setTimeout(() => {
+                    genericPending.delete(id);
+                    reject(new Error('The supplier page did not return medicine rows. It may require sign-in or use a layout that needs a dedicated adapter.'));
+                }, 60000);
+                genericPending.set(id, {resolve, reject, timer});
+                try { genericBridge.postMessage(JSON.stringify({action:'capture', id, url:raw})); }
+                catch (_) {
+                    clearTimeout(timer); genericPending.delete(id);
+                    reject(new Error('Could not start supplier capture. Close and reopen MedList, then retry.'));
+                }
+            });
+        }
+
         async function fetchAndSaveVendorLink() {
             if (!standaloneMode || !window.SharedStore) return;
             const url = vendorOfferUrl.value.trim();
@@ -1473,7 +1534,7 @@
                     if (!captured.html || !captured.count) throw new Error('No medicine rows were captured from Tehseen.');
                     file = new File([captured.html], 'TEHSEEN_OFFER_' + Date.now() + '.HTM',
                         {type:'text/html', lastModified:Date.now()});
-                } else {
+                } else if (isAnasOfferUrl(url)) {
                     setVendorLinkStatus('Downloading and checking the Anas System offer…', false);
                     const response = await fetch('/fetch-vendor-link', {
                         method: 'POST', headers: {'Content-Type': 'application/json'},
@@ -1488,6 +1549,13 @@
                     if (!blob.size) throw new Error('The supplier returned an empty offer page.');
                     const filename = response.headers.get('X-MedList-Filename') || 'ANAS_OFFER.HTM';
                     file = new File([blob], filename, {type:'text/html', lastModified:0});
+                } else {
+                    setVendorLinkStatus('Opening the supplier page on this device and checking its tables and frames…', false);
+                    const captured = await captureGenericSupplierOffer(url);
+                    if (!captured.html || !captured.count) throw new Error('No medicine rows were captured from this supplier.');
+                    const host = new URL(url).hostname.toUpperCase().replace(/[^A-Z0-9]+/g, '_').slice(0, 32);
+                    file = new File([captured.html], 'SUPPLIER_' + host + '_' + Date.now() + '.HTM',
+                        {type:'text/html', lastModified:Date.now()});
                 }
                 const saved = await addFileToIndexBatch(file);
                 if (!saved) throw new Error('The six-file batch is full. Remove a file before importing another offer.');
