@@ -10,6 +10,10 @@ from supplier_showcase import decode_showcase_html
 
 
 ANAS_URL = "https://anassystem.com/dotnetclients/s/4v61x4fEKBJX9q4f"
+SIGNED_ANAS_URL = (
+    "https://anas-system.com/clients/view/1688/"
+    "01cf5ccce2472a89fb563619de8f4775?expires=1798207703"
+)
 ROWS = (
     '<tr class="item-row"><td>0041</td><td>ACICON 20MG TAB.</td>'
     '<td></td><td>12%</td><td>10+1</td><td>100</td><td>2</td></tr>'
@@ -109,6 +113,28 @@ class AnasShowcaseImportTests(unittest.TestCase):
         self.assertTrue(filename.startswith("ANAS_"))
         self.assertTrue(filename.endswith(".HTM"))
         self.assertTrue(fake.closed)
+
+    def test_signed_anas_link_accepts_complete_showcase_payload_without_closing_html_tag(self):
+        # Anas's signed viewer response may be complete but omit the final
+        # outer </html>. The decoded medicine tbody remains the authority.
+        html = make_viewer(make_showcase(ROWS)).replace('</html>', '').encode()
+        fake = FakeConnection(FakeResponse(html))
+        with patch("http.client.HTTPSConnection", return_value=fake):
+            saved, filename = _download_vendor_offer(SIGNED_ANAS_URL)
+        self.assertIn(ROWS.encode(), saved)
+        self.assertTrue(filename.startswith("ANAS_"))
+        self.assertTrue(filename.endswith(".HTM"))
+        self.assertEqual(
+            fake.request_args[1],
+            "/clients/view/1688/01cf5ccce2472a89fb563619de8f4775?expires=1798207703",
+        )
+
+    def test_signed_anas_link_without_decoded_rows_is_rejected_as_no_rows(self):
+        html = b'<html><body>OFFER LIST</body>'
+        fake = FakeConnection(FakeResponse(html))
+        with patch("http.client.HTTPSConnection", return_value=fake):
+            with self.assertRaisesRegex(ValueError, "No medicine rows"):
+                _download_vendor_offer(SIGNED_ANAS_URL)
 
     def test_tehseen_rows_still_pass_through_unchanged(self):
         html = b'<html><table><tbody id="myTable"><tr class="item"><td>Drug</td></tr></tbody></table></html>'
