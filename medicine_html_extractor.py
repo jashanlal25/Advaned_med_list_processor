@@ -75,7 +75,7 @@ def _row_record(row, cells, indexes, name_index):
             elif not values["tax"]:
                 values["tax"] = value
             continue
-        if not values["bonus"] and re.search(r"\\b\\d+\\s*\\+\\s*\\d+\\b", value):
+        if not values["bonus"] and re.search(r"\b\d+\s*\+\s*\d+\b", value):
             values["bonus"] = value
             continue
         if not values["code"] and index < name_index and len(value) <= 24:
