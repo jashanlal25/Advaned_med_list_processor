@@ -518,8 +518,7 @@ public final class MainActivity extends Activity {
                     + "var sent=false;var send=function(){if(sent)return;var rows=Array.from(document.querySelectorAll('tr.item')).filter(function(r){var c=r.querySelectorAll('td');return c.length>=4&&(c[1].textContent||'').trim();});"
                     + "if(!rows.length)return;var tables=Array.from(new Set(rows.map(function(r){return r.closest('table');}).filter(Boolean)));if(!tables.length)return;"
                     + "var html='<!doctype html><html><head><meta charset=\\\"utf-8\\\"></head><body>'+tables.map(function(t){return t.outerHTML;}).join('')+'</body></html>';"
-                    + "sent=true;window.Te hseenFrameCapture.postMessage(JSON.stringify({url:location.href,count:rows.length,html:html}));};"
-                    .replace("Te hseenFrameCapture","TehseenFrameCapture")
+                    + "sent=true;window['TehseenFrameCapture'].postMessage(JSON.stringify({url:location.href,count:rows.length,html:html}));};"
                     + "if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',send,{once:true});else send();"
                     + "new MutationObserver(send).observe(document,{childList:true,subtree:true});"
                     + "}catch(e){}})();";
