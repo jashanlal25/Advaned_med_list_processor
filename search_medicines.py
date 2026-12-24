@@ -128,13 +128,17 @@ class MedicineSearcher:
                 disc_raw = item.get('data-disc', '').strip()
                 bonus = item.get('data-bonus', '').strip()
                 try:
-                    disc_num = float(disc_raw) if disc_raw else 0.0
+                    disc_num = float(re.sub(r'[%\\s,]', '', disc_raw)) if disc_raw else 0.0
                 except ValueError:
                     disc_num = 0.0
                 discount = f"{disc_num:.2f}%" if disc_num > 0 else "0.00%"
                 medicines.append({
                     'name': name.title(),
                     'discount': discount,
+                    'code': item.get('data-code', '').strip(),
+                    'tp': item.get('data-tp', '').strip(),
+                    'bonus': bonus,
+                    'tax': item.get('data-tax', '').strip() or '0.00',
                     'raw_data': str(item)
                 })
  
