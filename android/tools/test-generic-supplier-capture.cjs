@@ -3,6 +3,7 @@ const assert = require('assert');
 
 const java = fs.readFileSync('android/app/src/main/java/com/medlist/nativeapp/MainActivity.java', 'utf8');
 const page = fs.readFileSync('templates/index.html', 'utf8');
+const workflow = fs.readFileSync('.github/workflows/android.yml', 'utf8');
 
 function extractJavaStringExpression(variableName, endMarker) {
     const start = java.indexOf('String ' + variableName + ' =');
@@ -75,4 +76,12 @@ assert.match(page, /captureGenericSupplierOffer\(url\)/);
 assert.match(page, /window\.MedListNativeGeneric/);
 assert.match(page, /isSafeGenericSupplierUrl/);
 assert.match(page, /SUPPLIER_/);
+
+// Ordinary commits run checks only. One consolidated test APK is opt-in, while
+// main retains its own production APK release path.
+assert.match(workflow, /build-test-apk:/);
+assert.match(workflow, /github\.event_name == 'workflow_dispatch'/);
+assert.match(workflow, /build-main-apk:/);
+assert.match(workflow, /cancel-in-progress: true/);
+assert.match(workflow, /supplier-import-test-latest/);
 console.log('Generic supplier capture contract tests passed.');
