@@ -202,6 +202,20 @@ class MedicineSearcher:
                         'raw_data': str(item)
                     })
 
+        # Also scan generic tables. The shared fallback ignores the two known
+        # supplier row classes, so their specialized parsing remains authoritative.
+        from medicine_html_extractor import extract_generic_medicine_rows
+        generic_rows, _diagnostics = extract_generic_medicine_rows(html_content)
+        medicines.extend({
+            'name': row['name'].title(),
+            'discount': row.get('discount') or row.get('bonus') or '',
+            'code': row.get('code', ''),
+            'tp': row.get('tp', ''),
+            'bonus': row.get('bonus', ''),
+            'tax': row.get('tax', ''),
+            'raw_data': row.get('raw_data', ''),
+        } for row in generic_rows)
+
         return medicines
 
     def extract_company_and_discount_from_text(self, file_path):
