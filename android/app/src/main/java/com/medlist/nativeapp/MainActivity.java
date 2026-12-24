@@ -487,7 +487,7 @@ public final class MainActivity extends Activity {
                     + "var schedule=function(){if(timer)clearTimeout(timer);timer=setTimeout(send,2500);};"
                     + "var collect=function(doc,key){if(!doc||!doc.documentElement)return;"
                     + "var rows=Array.from(doc.querySelectorAll('table tr')).filter(function(r){"
-                    + "var cells=Array.from(r.querySelectorAll('td'));var values=cells.map(function(x){return (x.textContent||'').trim();});"
+                    + "var cells=Array.from(r.querySelectorAll('td,th'));var values=cells.map(function(x){return (x.textContent||'').trim();});"
                     + "if(r.classList.contains('item')||r.classList.contains('item-row'))return values.length>=2&&values.some(function(v){return /[A-Za-z]/.test(v);});"
                     + "var hasName=values.some(function(v){return v.length>=3&&/[A-Za-z]/.test(v)&&!/^[A-Za-z]{0,3}[-\\/]?\\d{2,}[A-Za-z0-9\\/-]*$/.test(v);});"
                     + "var hasOffer=values.some(function(v){return /%|^(?:(?:rs\\.?|pkr|inr|usd|aed)\\s*)?[$₹€£]?\\s*-?\\d[\\d,.]*\\s*$|\\b\\d+\\s*\\+\\s*\\d+\\b/i.test(v);});"
@@ -655,7 +655,7 @@ public final class MainActivity extends Activity {
                 // Four cells are valid because the parser supports basic offers
                 // without TP/Tax columns as well as extended rows.
                 String script = "(function(){try{var frame=document.querySelector('iframe');var d=document;if(frame&&frame.contentDocument)d=frame.contentDocument;"
-                    + "var rows=Array.from(d.querySelectorAll('tr.item')).filter(function(r){var c=r.querySelectorAll('td');return c.length>=4&&(c[1].textContent||'').trim();});"
+                    + "var rows=Array.from(d.querySelectorAll('tr.item')).filter(function(r){var c=r.querySelectorAll('td,th');return c.length>=4&&(c[1].textContent||'').trim();});"
                     + "if(!rows.length)return JSON.stringify({count:0});"
                     + "var tables=Array.from(new Set(rows.map(function(r){return r.closest('table');}).filter(Boolean)));"
                     + "if(!tables.length)return JSON.stringify({count:0});"
@@ -735,7 +735,7 @@ public final class MainActivity extends Activity {
                     + "var sent=false,timer=null,loaded=document.readyState==='complete';"
                     + "var send=function(){if(sent||!loaded)return;"
                     + "var allRows=Array.from(document.querySelectorAll('table tr'));"
-                    + "var rows=allRows.filter(function(r){var cells=Array.from(r.querySelectorAll('td'));var values=cells.map(function(x){return (x.textContent||'').trim();});"
+                    + "var rows=allRows.filter(function(r){var cells=Array.from(r.querySelectorAll('td,th'));var values=cells.map(function(x){return (x.textContent||'').trim();});"
                     + "if(r.classList.contains('item')||r.classList.contains('item-row'))return values.length>=2&&values.some(function(v){return /[A-Za-z]/.test(v);});"
                     + "var hasName=values.some(function(v){return v.length>=3&&/[A-Za-z]/.test(v)&&!/^[A-Za-z]{0,3}[-\\/]?\\d{2,}[A-Za-z0-9\\/-]*$/.test(v);});"
                     + "var hasOffer=values.some(function(v){return /%|^(?:(?:rs\\.?|pkr|inr|usd|aed)\\s*)?[$₹€£]?\\s*-?\\d[\\d,.]*\\s*$|\\b\\d+\\s*\\+\\s*\\d+\\b/i.test(v);});"
