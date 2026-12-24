@@ -361,6 +361,7 @@ public final class MainActivity extends Activity {
             // Keep a short, query-free trace of resources requested by the offer
             // page. This distinguishes an empty shell from failed scripts/API calls.
             final List<String> networkSignals = Collections.synchronizedList(new ArrayList<>());
+            final boolean[] frameCaptureInstalled = {false};
             final Runnable cleanup = () -> {
                 if (!finished[0]) {
                     finished[0] = true;
@@ -426,6 +427,7 @@ public final class MainActivity extends Activity {
                                 + "; frames=" + data.optJSONArray("frames")
                                 + "; frameCount=" + data.optInt("frameCount", -1)
                                 + "; frameError=" + data.optString("frameError", "")
+                                + "; frameSandbox=" + (capture.evaluateJavascript("(function(){var f=document.querySelector('iframe');return f?String(f.getAttribute('sandbox')):'none';})()", null) == null ? "unknown" : "reported")
                                 + "; resources=" + data.optJSONArray("resources")
                                 + "; androidNetwork=" + new JSONArray(networkSignals).toString();
                         } catch (Exception e) {
@@ -480,6 +482,52 @@ public final class MainActivity extends Activity {
                 });
             };
 
+            // The supplier wraps its offer document in a sandboxed iframe. Its
+            // contentDocument is intentionally opaque to the outer page, so capture
+            // the frame from inside that frame at document start instead.
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) &&
+                WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+                WebViewCompat.addWebMessageListener(capture, "TehseenFrameCapture",
+                    Collections.singleton("*"), (view, message, origin, mainFrame, frameReply) -> {
+                        if (mainFrame || finished[0] || message.getData() == null) return;
+                        try {
+                            JSONObject data = new JSONObject(message.getData());
+                            java.net.URI frameUri = new java.net.URI(data.optString("url", ""));
+                            String host = frameUri.getHost() == null ? "" : frameUri.getHost().toLowerCase(Locale.ROOT);
+                            if (!"https".equalsIgnoreCase(frameUri.getScheme()) ||
+                                !("tehseentraders.com".equals(host) || "www.tehseentraders.com".equals(host)) ||
+                                !"/offer-upload/index.php".equals(frameUri.getPath())) return;
+                            int count = data.optInt("count", 0);
+                            String html = data.optString("html", "");
+                            if (count <= 0 || html.isEmpty() || html.length() > 12 * 1024 * 1024) return;
+                            handler.post(() -> {
+                                if (finished[0]) return;
+                                try {
+                                    JSONObject response = new JSONObject();
+                                    response.put("id", captureId);
+                                    response.put("count", count);
+                                    response.put("html", html);
+                                    reply.postMessage(response.toString());
+                                } catch (JSONException ignored) {}
+                                cleanup.run();
+                            });
+                        } catch (Exception ignored) { /* Ignore malformed/untrusted frame messages. */ }
+                    });
+                String frameScript = "(function(){try{"
+                    + "if(window===window.top||location.protocol!=='https:'||"
+                    + "location.hostname!=='tehseentraders.com'&&location.hostname!=='www.tehseentraders.com'||"
+                    + "location.pathname!=='/offer-upload/index.php')return;"
+                    + "var sent=false;var send=function(){if(sent)return;var rows=Array.from(document.querySelectorAll('tr.item')).filter(function(r){var c=r.querySelectorAll('td');return c.length>=4&&(c[1].textContent||'').trim();});"
+                    + "if(!rows.length)return;var tables=Array.from(new Set(rows.map(function(r){return r.closest('table');}).filter(Boolean)));if(!tables.length)return;"
+                    + "var html='<!doctype html><html><head><meta charset=\\\"utf-8\\\"></head><body>'+tables.map(function(t){return t.outerHTML;}).join('')+'</body></html>';"
+                    + "sent=true;window.Te hseenFrameCapture.postMessage(JSON.stringify({url:location.href,count:rows.length,html:html}));};"
+                    .replace("Te hseenFrameCapture","TehseenFrameCapture")
+                    + "if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',send,{once:true});else send();"
+                    + "new MutationObserver(send).observe(document,{childList:true,subtree:true});"
+                    + "}catch(e){}})();";
+                WebViewCompat.addDocumentStartJavaScript(capture, frameScript, Collections.singleton("*"));
+                frameCaptureInstalled[0] = true;
+            }
             capture.setWebChromeClient(new WebChromeClient() {
                 @Override public boolean onConsoleMessage(ConsoleMessage message) {
                     if (message.messageLevel() == ConsoleMessage.MessageLevel.ERROR)
