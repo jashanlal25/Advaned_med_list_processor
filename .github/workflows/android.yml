@@ -43,7 +43,7 @@ jobs:
           aapt dump badging "$APK" | tee /tmp/medlist-badging.txt
           grep -F "package: name='com.medlist.nativeapp'" /tmp/medlist-badging.txt
           grep -F "sdkVersion:'26'" /tmp/medlist-badging.txt
-          grep -F "versionName='1.5.13'" /tmp/medlist-badging.txt
+          grep -F "versionName='1.5.10'" /tmp/medlist-badging.txt
           apksigner verify --verbose --print-certs "$APK"
           unzip -t "$APK"
       - uses: actions/upload-artifact@v4
@@ -66,6 +66,7 @@ jobs:
         run: |
           cp android/app/build/outputs/apk/debug/app-debug.apk MedList-Main.apk
           if ! gh release view main-latest >/dev/null 2>&1; then
-            gh release create main-latest --target "$GITHUB_SHA" --title "MedList Android (main app)" --notes "Main MedList Android APK. Package com.medlist.nativeapp; version 1.5.13." --prerelease
+            gh release create main-latest --target "$GITHUB_SHA" --title "MedList Android 1.5.10 (main app)" --notes "Main MedList Android APK. Version 1.5.10; package com.medlist.nativeapp." --prerelease
           fi
           gh release upload main-latest MedList-Main.apk --clobber
+          gh release edit main-latest --title "MedList Android 1.5.10 (main app)" --notes "Main MedList Android APK. Version 1.5.10; package com.medlist.nativeapp."
