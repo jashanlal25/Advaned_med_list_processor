@@ -354,6 +354,35 @@ def process_htm_content(html_content, decrease_value=1, stock_format=False, new_
 
     return results
 
+def build_import_diagnostics(html_content, results):
+    """Summarize what the HTML importer inspected without changing its output."""
+    soup = BeautifulSoup(html_content or "", "html.parser")
+    tables = soup.find_all("table")
+    table_signatures = [str(table) for table in tables]
+    generic_rows, generic_stats = extract_generic_medicine_rows(html_content)
+    known_rows = soup.find_all("tr", class_="item") + soup.find_all("tr", class_="item-row")
+    row_keys = [
+        (str(item.get("name", "")).strip().casefold(),
+         str(item.get("code", "")).strip().casefold(),
+         str(item.get("discount", "")).strip().casefold(),
+         str(item.get("tp", "")).strip().casefold(),
+         str(item.get("bonus", "")).strip().casefold(),
+         str(item.get("tax", "")).strip().casefold())
+        for item in results
+    ]
+    return {
+        "tables_seen": len(tables),
+        "duplicate_tables": len(table_signatures) - len(set(table_signatures)),
+        "frames_seen": len(soup.find_all(["iframe", "frame"])),
+        "table_rows_seen": len(soup.find_all("tr")),
+        "known_format_rows": len(known_rows),
+        "generic_rows_detected": len(generic_rows),
+        "rows_extracted": len(results),
+        "repeated_row_signatures": len(row_keys) - len(set(row_keys)),
+        "generic_tables_used": generic_stats["tables_used"],
+    }
+
+
 def generate_text_output(results, separator=',', extended=False):
     """Generate text file content from results.
 
@@ -558,7 +587,8 @@ def upload_file():
             'filename': output_filename,
             'download_token': token,
             'count': len(results),
-            'decrease_value': decrease_value
+            'decrease_value': decrease_value,
+            'import_diagnostics': build_import_diagnostics(html_content, results)
         })
     except Exception as e:
         import traceback
