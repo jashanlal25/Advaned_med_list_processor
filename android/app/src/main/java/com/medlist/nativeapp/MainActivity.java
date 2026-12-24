@@ -348,20 +348,22 @@ public final class MainActivity extends Activity {
 
     private void captureGenericSupplier(String rawMessage,
             androidx.webkit.JavaScriptReplyProxy reply) {
-        final String target;
-        final String requestId;
+        String requestedId = "";
+        String requestedUrl = "";
         try {
             JSONObject request = new JSONObject(rawMessage);
+            requestedId = request.optString("id", "");
             if (!"capture".equals(request.getString("action")))
                 throw new IOException("Unknown capture action.");
-            requestId = request.getString("id");
-            target = request.getString("url");
-            if (target.length() > 2048 || !isSafeGenericSupplierPage(target))
+            requestedUrl = request.getString("url");
+            if (requestedUrl.length() > 2048 || !isSafeGenericSupplierPage(requestedUrl))
                 throw new IOException("Use a public HTTPS supplier link.");
         } catch (Exception e) {
-            sendTehseenError(reply, "", "Enter a valid public HTTPS supplier link.");
+            sendTehseenError(reply, requestedId, "Enter a valid public HTTPS supplier link.");
             return;
         }
+        final String target = requestedUrl;
+        final String requestId = requestedId;
 
         runOnUiThread(() -> {
             final WebView capture = new WebView(this);
