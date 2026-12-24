@@ -36,6 +36,7 @@ Extend the existing Med List Android app so a supplier offer link can be capture
 - Tehseen and Anas retain their existing specialized paths.
 - The captured HTML is saved through the existing IndexedDB Files ready batch. The user still presses Process.
 - The 1.5.10 test wrapper currently points to an older Vercel preview origin. Before the consolidated APK is built, its test origin must be verified or replaced with a preview serving this feature branch; the production origin must not be changed.
+- The current Vercel Git status reports a build-rate-limit failure for this feature branch. The consolidated APK remains gated until a working preview deployment is available; no Vercel plan upgrade or production deployment has been attempted.
 - Pages requiring interactive sign-in, CAPTCHA, or a non-table layout may need a dedicated supplier adapter. A failed generic capture should report diagnostics rather than guess medicine rows.
 
 ## Build policy
