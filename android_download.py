@@ -1,4 +1,4 @@
-"""Public, same-origin delivery of the existing Android release asset."""
+"""Public, same-origin delivery of the current main MedList Android APK."""
 import io
 from http.client import HTTPException
 from urllib.error import URLError
@@ -7,10 +7,10 @@ from urllib.request import Request, urlopen
 from flask import Blueprint, current_app, make_response, send_file
 
 android_download = Blueprint('android_download', __name__)
-# Matches .github/workflows/android.yml on build/medlist-native-apk.
-APK_FILENAME = 'MedList-Native.apk'
+# Matches the main-app release published by .github/workflows/android.yml.
+APK_FILENAME = 'MedList-Main.apk'
 APK_URL = ('https://github.com/jashanlal25/Advaned_med_list_processor/'
-           'releases/download/native-latest/' + APK_FILENAME)
+           'releases/download/main-latest/' + APK_FILENAME)
 MAX_APK_BYTES = 32 * 1024 * 1024
 
 
@@ -28,7 +28,7 @@ def download_android():
                 raise ValueError('Unexpected upstream status')
             data = upstream.read(MAX_APK_BYTES + 1)
             expected = upstream.headers.get('Content-Length')
-            if (len(data) > MAX_APK_BYTES or not data.startswith(b'PK\x03\x04')
+            if (len(data) > MAX_APK_BYTES or not data.startswith(b'PK\\x03\\x04')
                     or (expected is not None and len(data) != int(expected))):
                 raise ValueError('Invalid or incomplete APK response')
     except (URLError, OSError, ValueError, HTTPException) as error:
