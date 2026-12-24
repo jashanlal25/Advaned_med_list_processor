@@ -49,6 +49,6 @@ assert.match(source, /frameError/);
 assert.match(source, /addWebMessageListener\(capture, "TehseenFrameCapture"/);
 assert.match(source, /addDocumentStartJavaScript\(capture, frameScript, Collections\.singleton\("\*"\)\)/);
 assert.match(source, /window===window\.top/);
-assert.match(source, /TehseenFrameCapture\.postMessage/);
+assert.match(source, /window\['TehseenFrameCapture'\]\.postMessage/);
 assert.match(source, /!mainFrame/);
 assert.match(source, /frameUri\.getPath\(\)/);
