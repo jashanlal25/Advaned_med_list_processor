@@ -8,9 +8,9 @@ from bs4 import BeautifulSoup
 
 NAME_HEADERS = ("medicine", "product", "item name", "drug", "description", "particular", "product description", "medicine name")
 CODE_HEADERS = ("code", "item code", "product code", "sku", "sr no", "sr#", "serial")
-DISCOUNT_HEADERS = ("discount", "disc", "disc %", "offer", "off %", "percentage")
+DISCOUNT_HEADERS = ("discount", "disc", "disc %", "off %", "percentage")
 TP_HEADERS = ("tp", "trade price", "price", "rate", "unit price")
-BONUS_HEADERS = ("bonus", "scheme", "offer qty", "free", "quantity offer")
+BONUS_HEADERS = ("bonus", "scheme", "offer", "offer qty", "free", "quantity offer")
 TAX_HEADERS = ("tax", "gst", "sales tax")
 _NUMERIC = re.compile(r"^[\s₹$€£]*-?\d[\d,]*(?:\.\d+)?\s*%?\s*$")
 _CODE = re.compile(r"^[A-Za-z]{0,3}[-/]?\d{2,}[A-Za-z0-9/-]*$")
