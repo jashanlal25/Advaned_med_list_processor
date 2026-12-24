@@ -83,8 +83,60 @@ def restrict_neutral_pdf_host():
 from chatbot_bp import chatbot_bp
 app.register_blueprint(chatbot_bp)
 
-from android_download import android_download
-app.register_blueprint(android_download)
+# The Android download blueprint is a separate module for local tests and
+# maintainability. Vercel's Python bundler has intermittently omitted that
+# root-level module despite includeFiles, which prevented app.py from loading.
+# Keep a self-contained fallback route so the whole application remains
+# available even if the optional blueprint module is absent in the function bundle.
+try:
+    from android_download import android_download
+except ModuleNotFoundError as _android_import_error:
+    if _android_import_error.name != 'android_download':
+        raise
+
+    @app.route('/download/android', methods=['GET', 'HEAD'])
+    def download_android_fallback():
+        import io as _io
+        from http.client import HTTPException as _HTTPException
+        from urllib.error import URLError as _URLError
+        from urllib.request import Request as _Request, urlopen as _urlopen
+        from flask import make_response as _make_response
+
+        apk_filename = 'MedList-Main.apk'
+        apk_url = ('https://github.com/jashanlal25/Advaned_med_list_processor/'
+                   'releases/download/main-latest/' + apk_filename)
+        max_apk_bytes = 32 * 1024 * 1024
+        upstream_request = _Request(apk_url, headers={
+            'User-Agent': 'MedList-APK-Download',
+            'Accept': 'application/octet-stream',
+        })
+        try:
+            with _urlopen(upstream_request, timeout=20) as upstream:
+                if upstream.status != 200:
+                    raise ValueError('Unexpected upstream status')
+                data = upstream.read(max_apk_bytes + 1)
+                expected = upstream.headers.get('Content-Length')
+                if (len(data) > max_apk_bytes or not data.startswith(b'PK\\x03\\x04')
+                        or (expected is not None and len(data) != int(expected))):
+                    raise ValueError('Invalid or incomplete APK response')
+        except (_URLError, OSError, ValueError, _HTTPException) as error:
+            app.logger.warning('APK download failed (%s)', type(error).__name__)
+            response = _make_response(
+                'Android download is temporarily unavailable. Please try again.', 502)
+            response.headers['Cache-Control'] = 'no-store'
+            response.headers['Retry-After'] = '30'
+            return response
+
+        response = send_file(_io.BytesIO(data),
+                             mimetype='application/vnd.android.package-archive',
+                             as_attachment=True, download_name=apk_filename,
+                             conditional=False, etag=False)
+        response.headers['Cache-Control'] = 'no-store'
+        response.headers['X-Content-Type-Options'] = 'nosniff'
+        return response
+
+else:
+    app.register_blueprint(android_download)
 
 from order_pdf import order_pdf
 app.register_blueprint(order_pdf)
