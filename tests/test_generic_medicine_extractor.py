@@ -50,8 +50,12 @@ class GenericMedicineExtractorTests(unittest.TestCase):
         html = """<table><tr><th>Medicine</th><th>Discount</th></tr>
         <tr><td>Grand Total</td><td>100</td></tr><tr><td>AB123</td><td>10%</td></tr>
         <tr><td>CEFIXIME 200MG</td><td>10%</td></tr></table>"""
-        rows, _ = extract_generic_medicine_rows(html)
+        rows, stats = extract_generic_medicine_rows(html)
         self.assertEqual([row["name"] for row in rows], ["CEFIXIME 200MG"])
+        self.assertEqual(stats["rows_rejected"], 2)
+        self.assertEqual(stats["rejected_reasons"]["row_not_medicine"], 2)
+        self.assertEqual(stats["rows_rejected"], 2)
+        self.assertEqual(stats["rejected_reasons"]["row_not_medicine"], 2)
 
     def test_empty_or_unrelated_html_returns_diagnostics(self):
         rows, stats = extract_generic_medicine_rows("<html><body>No tables</body></html>")
