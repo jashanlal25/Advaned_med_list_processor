@@ -328,7 +328,7 @@ def process_htm_content(html_content, decrease_value=1, stock_format=False, new_
         from medicine_html_extractor import extract_generic_medicine_rows
         generic_rows, _diagnostics = extract_generic_medicine_rows(html_content)
         for row in generic_rows:
-            original_discount = row.get('discount') or row.get('bonus') or '0.00%'
+            original_discount = row.get('discount') or '0.00%'
             discount_rate = original_discount
             match = re.search(r'^(\s*-?\d+(?:\.\d+)?)\s*%', original_discount)
             if match and not re.search(r'\d\s*NET\b', row.get('bonus', ''), re.IGNORECASE):
