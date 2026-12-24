@@ -16,6 +16,8 @@ class MedicineSearcher:
         with open(file_path, 'r', encoding='utf-8', errors='ignore') as file:
             html_content = file.read()
 
+        from medicine_html_extractor import deduplicate_html_tables
+        html_content, _duplicate_tables = deduplicate_html_tables(html_content)
         soup = BeautifulSoup(html_content, "html.parser")
 
         # Try to extract company name from various possible locations
@@ -126,17 +128,20 @@ class MedicineSearcher:
                 disc_raw = item.get('data-disc', '').strip()
                 bonus = item.get('data-bonus', '').strip()
                 try:
-                    disc_num = float(disc_raw) if disc_raw else 0.0
+                    disc_num = float(re.sub(r'[%\s,]', '', disc_raw)) if disc_raw else 0.0
                 except ValueError:
                     disc_num = 0.0
-                discount = f"{disc_num:.2f}%" if disc_num > 0 else (bonus or "0.00%")
+                discount = f"{disc_num:.2f}%" if disc_num > 0 else "0.00%"
                 medicines.append({
                     'name': name.title(),
                     'discount': discount,
+                    'code': item.get('data-code', '').strip(),
+                    'tp': item.get('data-tp', '').strip(),
+                    'bonus': bonus,
+                    'tax': item.get('data-tax', '').strip() or '0.00',
                     'raw_data': str(item)
                 })
-            return medicines
-
+ 
         # Old format: <tr class="item">
         items = soup.find_all("tr", class_="item")
         for item in items:
@@ -196,11 +201,52 @@ class MedicineSearcher:
                             discount = col_text
 
                 if medicine_name:
+                    code = columns[0].text.strip() if name_col_idx > 0 else ''
+                    bonus = ''
+                    bonus_index = -1
+                    for i, column in enumerate(columns):
+                        if i == name_col_idx:
+                            continue
+                        value = column.text.strip()
+                        if re.search(r'\b\d+\s*\+\s*\d+\b', value):
+                            bonus = value
+                            bonus_index = i
+                            break
+                    tp = columns[5].text.strip() if len(columns) > 5 else ''
+                    tax = columns[6].text.strip() if len(columns) > 6 else ''
+                    if not tp:
+                        numeric_values = []
+                        for i, column in enumerate(columns):
+                            if i in (name_col_idx, bonus_index) or '%' in column.text:
+                                continue
+                            value = column.text.strip()
+                            if re.fullmatch(r'(?:rs\.?|pkr|inr|usd|aed)?\s*[₹$€£]?\s*-?\d[\d,.]*', value, re.IGNORECASE):
+                                numeric_values.append(value)
+                        if numeric_values:
+                            tp = numeric_values[-1]
                     medicines.append({
                         'name': medicine_name,
                         'discount': discount,
+                        'code': code,
+                        'tp': tp,
+                        'bonus': bonus,
+                        'tax': tax or '0.00',
                         'raw_data': str(item)
                     })
+
+        # Also scan generic tables. The shared fallback ignores the two known
+        # supplier row classes, so their specialized parsing remains authoritative.
+        from medicine_html_extractor import extract_generic_medicine_rows
+        generic_rows, _diagnostics = extract_generic_medicine_rows(html_content)
+        medicines.extend({
+            'name': row['name'].title(),
+            'discount': row.get('discount') or '',
+            'code': row.get('code', ''),
+            'tp': row.get('tp', ''),
+            'bonus': row.get('bonus', ''),
+            'tax': row.get('tax', ''),
+            'raw_data': row.get('raw_data', ''),
+        } for row in generic_rows)
 
         return medicines
 
