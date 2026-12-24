@@ -22,7 +22,7 @@ for module_name, export_name in (
         setattr(stub, export_name, Blueprint(export_name, module_name))
         sys.modules[module_name] = stub
 
-from app import _download_vendor_offer
+from app import _download_vendor_offer, process_htm_content, build_import_diagnostics
 from supplier_showcase import decode_showcase_html
 
 
@@ -107,6 +107,38 @@ class FakeConnection:
 
 
 class AnasShowcaseImportTests(unittest.TestCase):
+    def test_generic_supplier_table_flows_through_existing_processor(self):
+        html = """<table><thead><tr><th>Product Code</th><th>Trade Price</th>
+        <th>Product Description</th><th>GST</th><th>Bonus Scheme</th><th>Disc %</th></tr></thead>
+        <tbody><tr><td>AB-102</td><td>250.00</td><td>AMOXICILLIN 500MG CAPSULE</td>
+        <td>18</td><td>10+1</td><td>12%</td></tr></tbody></table>"""
+        results = process_htm_content(html, decrease_value=1)
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]["name"], "Amoxicillin 500Mg Capsule")
+        self.assertEqual(results[0]["discount"], "11.00%")
+        self.assertEqual(results[0]["code"], "AB-102")
+        self.assertEqual(results[0]["tp"], "250.00")
+        self.assertEqual(results[0]["bonus"], "10+1")
+        diagnostics = build_import_diagnostics(html, results)
+        self.assertEqual(diagnostics["tables_seen"], 1)
+        self.assertEqual(diagnostics["generic_rows_detected"], 1)
+        self.assertEqual(diagnostics["rows_extracted"], 1)
+
+    def test_bonus_only_generic_import_keeps_zero_discount(self):
+        html = """<table><tr><th>Medicine</th><th>Trade Price</th><th>Bonus Scheme</th></tr>
+        <tr><td>CALAMOX 625MG</td><td>200</td><td>10+1</td></tr></table>"""
+        results = process_htm_content(html, decrease_value=1)
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]["discount"], "0.00%")
+        self.assertEqual(results[0]["bonus"], "10+1")
+
+    def test_existing_item_rows_are_not_duplicated_from_repeated_tables(self):
+        table = """<table><tr class="item"><td>001</td><td>AMOXICILLIN 500MG</td>
+        <td>1</td><td>10%</td><td></td><td>250</td></tr></table>"""
+        results = process_htm_content(table + table, decrease_value=1)
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]["name"], "Amoxicillin 500Mg")
+
     def test_decodes_legacy_showcase_rows(self):
         decoded = decode_showcase_html(make_showcase(ROWS))
         self.assertIn(ROWS, decoded)
