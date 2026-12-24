@@ -419,7 +419,7 @@ public final class MainActivity extends Activity {
             };
             finishLater[0] = () -> {
                 if (finished[0] || !pageFinished[0] || documents.isEmpty()) return;
-                handler.postDelayed(finishCapture, 6000);
+                handler.postDelayed(finishCapture, 10000);
             };
             capture.setAlpha(0.01f);
             capture.setClickable(false);
