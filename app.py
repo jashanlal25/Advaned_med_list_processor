@@ -322,37 +322,36 @@ def process_htm_content(html_content, decrease_value=1, stock_format=False, new_
                     'tax': _fmt_tp(tax_text) or "0.00",
                 })
 
-    # Unknown supplier layouts use the shared conservative extractor only
-    # when the established item-row and item parsers found nothing.
-    if not new_format:
-        from medicine_html_extractor import extract_generic_medicine_rows
-        generic_rows, _diagnostics = extract_generic_medicine_rows(html_content)
-        for row in generic_rows:
-            original_discount = row.get('discount') or '0.00%'
-            discount_rate = original_discount
-            match = re.search(r'^(\s*-?\d+(?:\.\d+)?)\s*%', original_discount)
-            if row.get('discount') and match and not re.search(r'\d\s*NET\b', row.get('bonus', ''), re.IGNORECASE):
-                try:
-                    rate = float(match.group(1)) - decrease_value
-                    after_percent = original_discount[match.end():].strip()
-                    original_mark = after_percent if len(after_percent) == 1 and after_percent in '.,;:' else ''
-                    if discount_end_mark == 'keep':
-                        ending = original_mark
-                    elif discount_end_mark == '':
-                        ending = ''
-                    else:
-                        ending = discount_end_mark
-                    discount_rate = f"{rate:.2f}%{ending}"
-                except ValueError:
-                    pass
-            results.append({
-                'name': row['name'].title(),
-                'discount': discount_rate,
-                'code': row.get('code', ''),
-                'tp': _fmt_tp(row.get('tp', '')),
-                'bonus': row.get('bonus', ''),
-                'tax': _fmt_tp(row.get('tax', '')) or '0.00',
-            })
+    # Add generic rows from other tables as well. The shared extractor skips
+    # the known item/item-row classes, so established rows are not reprocessed.
+    from medicine_html_extractor import extract_generic_medicine_rows
+    generic_rows, _diagnostics = extract_generic_medicine_rows(html_content)
+    for row in generic_rows:
+        original_discount = row.get('discount') or '0.00%'
+        discount_rate = original_discount
+        match = re.search(r'^(\s*-?\d+(?:\.\d+)?)\s*%', original_discount)
+        if row.get('discount') and match and not re.search(r'\d\s*NET\b', row.get('bonus', ''), re.IGNORECASE):
+            try:
+                rate = float(match.group(1)) - decrease_value
+                after_percent = original_discount[match.end():].strip()
+                original_mark = after_percent if len(after_percent) == 1 and after_percent in '.,;:' else ''
+                if discount_end_mark == 'keep':
+                    ending = original_mark
+                elif discount_end_mark == '':
+                    ending = ''
+                else:
+                    ending = discount_end_mark
+                discount_rate = f"{rate:.2f}%{ending}"
+            except ValueError:
+                pass
+        results.append({
+            'name': row['name'].title(),
+            'discount': discount_rate,
+            'code': row.get('code', ''),
+            'tp': _fmt_tp(row.get('tp', '')),
+            'bonus': row.get('bonus', ''),
+            'tax': _fmt_tp(row.get('tax', '')) or '0.00',
+        })
 
     return results
 
