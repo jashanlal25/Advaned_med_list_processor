@@ -1487,12 +1487,23 @@
                     const blob = await response.blob();
                     if (!blob.size) throw new Error('The supplier returned an empty offer page.');
                     const filename = response.headers.get('X-MedList-Filename') || 'ANAS_OFFER.HTM';
+                    const capturedCount = Number(response.headers.get('X-MedList-Row-Count') || 0);
+                    if (!Number.isInteger(capturedCount) || capturedCount < 1)
+                        throw new Error('The supplier file was downloaded, but no medicine-row count was returned. Please retry.');
                     file = new File([blob], filename, {type:'text/html', lastModified:0});
+                    file.vendorCapturedCount = capturedCount;
                 }
                 const saved = await addFileToIndexBatch(file);
                 if (!saved) throw new Error('The six-file batch is full. Remove a file before importing another offer.');
                 vendorOfferUrl.value = '';
-                setVendorLinkStatus('Offer saved in Files ready. You can now press Process.', false);
+                const capturedCount = file.vendorCapturedCount || (typeof captured !== 'undefined' ? captured.count : 0);
+                const vendorLabel = isTehseenOfferUrl(url) ? 'Tehseen' : 'ANAS';
+                setVendorLinkStatus(
+                    capturedCount
+                        ? 'Captured ' + capturedCount + ' ' + vendorLabel + ' medicine rows and saved the offer in Files ready. You can now press Process.'
+                        : 'Offer saved in Files ready. You can now press Process.',
+                    false
+                );
             } catch (error) {
                 setVendorLinkStatus(error && error.message ? error.message : 'Could not import this vendor link.', true);
             } finally {
