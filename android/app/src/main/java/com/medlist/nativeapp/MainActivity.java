@@ -700,10 +700,14 @@ public final class MainActivity extends Activity {
                         if (mainFrame || finished[0] || message.getData() == null) return;
                         try {
                             JSONObject data = new JSONObject(message.getData());
+                            java.net.URI sourceOrigin = new java.net.URI(origin.toString());
                             java.net.URI frameUri = new java.net.URI(data.optString("url", ""));
+                            String sourceHost = sourceOrigin.getHost() == null ? "" : sourceOrigin.getHost().toLowerCase(Locale.ROOT);
                             String host = frameUri.getHost() == null ? "" : frameUri.getHost().toLowerCase(Locale.ROOT);
-                            if (!"https".equalsIgnoreCase(frameUri.getScheme()) ||
-                                !("tehseentraders.com".equals(host) || "www.tehseentraders.com".equals(host)) ||
+                            if (!"https".equalsIgnoreCase(sourceOrigin.getScheme()) ||
+                                !("tehseentraders.com".equals(sourceHost) || "www.tehseentraders.com".equals(sourceHost)) ||
+                                !"https".equalsIgnoreCase(frameUri.getScheme()) ||
+                                !sourceHost.equals(host) ||
                                 !"/offer-upload/index.php".equals(frameUri.getPath())) return;
                             int count = data.optInt("count", 0);
                             String html = data.optString("html", "");
