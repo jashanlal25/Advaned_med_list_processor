@@ -33,7 +33,7 @@ function getPageFunction(name, nextName) {
     const start = page.indexOf('function ' + name + '(');
     const end = page.indexOf('function ' + nextName + '(', start);
     assert(start >= 0 && end > start, 'Could not isolate ' + name);
-    return new Function(page.slice(start, end) + '\\nreturn ' + name + ';')();
+    return new Function(page.slice(start, end) + '\nreturn ' + name + ';')();
 }
 const isSafeGenericSupplierUrl = getPageFunction('isSafeGenericSupplierUrl', 'captureGenericSupplierOffer');
 assert.strictEqual(isSafeGenericSupplierUrl('https://supplier.example/offer'), true);
