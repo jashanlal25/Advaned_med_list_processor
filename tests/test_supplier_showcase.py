@@ -124,6 +124,13 @@ class AnasShowcaseImportTests(unittest.TestCase):
         self.assertEqual(diagnostics["generic_rows_detected"], 1)
         self.assertEqual(diagnostics["rows_extracted"], 1)
 
+    def test_existing_item_rows_are_not_duplicated_from_repeated_tables(self):
+        table = """<table><tr class="item"><td>001</td><td>AMOXICILLIN 500MG</td>
+        <td>1</td><td>10%</td><td></td><td>250</td></tr></table>"""
+        results = process_htm_content(table + table, decrease_value=1)
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]["name"], "Amoxicillin 500Mg")
+
     def test_decodes_legacy_showcase_rows(self):
         decoded = decode_showcase_html(make_showcase(ROWS))
         self.assertIn(ROWS, decoded)
