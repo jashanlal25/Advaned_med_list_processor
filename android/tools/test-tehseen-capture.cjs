@@ -40,6 +40,6 @@ assert.match(source, /androidNetwork=/);
 
 
 // Tehseen's offer table is inside a same-origin iframe, not the outer shell.
-assert.match(source, /frame\\.contentDocument/);
-assert.match(source, /d\\.querySelectorAll\\('tr\\.item'\\)/);
+assert.match(source, /frame\.contentDocument/);
+assert.match(source, /d\.querySelectorAll\('tr\.item'\)/);
 assert.match(source, /frameError/);
