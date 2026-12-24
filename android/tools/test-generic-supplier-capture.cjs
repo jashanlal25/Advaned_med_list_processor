@@ -57,7 +57,7 @@ assert.match(java, /addDocumentStartJavaScript\(capture, captureScript, Collecti
 assert.match(java, /isSafeGenericSupplierPage/);
 assert.match(java, /originHost\.equals\(pageHost\)/);
 assert.match(java, /frameCount:document\.querySelectorAll\('iframe,frame'\)\.length/);
-assert.match(java, /captured supplier frame/);
+assert.match(java, /captured supplier document/);
 assert.match(java, /12 \* 1024 \* 1024/);
 assert.match(java, /documents\.size\(\) >= 64/);
 assert.match(java, /totalHtmlChars/);
@@ -86,7 +86,7 @@ assert(diagnosticsStart >= 0 && diagnosticsEnd > diagnosticsStart, 'Missing impo
 const diagnosticsTemplate = page.slice(diagnosticsStart, diagnosticsEnd).trim();
 const renderDiagnostics = new Function('diagnostics', 'return `' + diagnosticsTemplate + '`;');
 const diagnosticsHtml = renderDiagnostics({
-    tables_seen: 2, frame_documents_captured: 3, rows_extracted: 4,
+    tables_seen: 2, documents_captured: 3, rows_extracted: 4,
     generic_rows_detected: 4, generic_rows_rejected: 1, duplicate_tables: 1,
     repeated_row_signatures: 0,
     generic_rejection_reasons: {no_medicine_name_column: 1, row_not_medicine: 0}
