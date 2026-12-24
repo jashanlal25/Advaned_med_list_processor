@@ -384,6 +384,8 @@ def build_import_diagnostics(html_content, results):
         "table_rows_seen": len(soup.find_all("tr")),
         "known_format_rows": len(known_rows),
         "generic_rows_detected": len(generic_rows),
+        "generic_rows_rejected": generic_stats["rows_rejected"],
+        "generic_rejection_reasons": generic_stats["rejected_reasons"],
         "rows_extracted": len(results),
         "repeated_row_signatures": len(row_keys) - len(set(row_keys)),
         "generic_tables_used": generic_stats["tables_used"],
