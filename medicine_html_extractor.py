@@ -69,8 +69,11 @@ def _row_record(row, cells, indexes, name_index):
         value = _text(cell)
         if not value:
             continue
-        if not values["discount"] and "%" in value:
-            values["discount"] = value
+        if "%" in value:
+            if not values["discount"]:
+                values["discount"] = value
+            elif not values["tax"]:
+                values["tax"] = value
             continue
         if not values["bonus"] and re.search(r"\\b\\d+\\s*\\+\\s*\\d+\\b", value):
             values["bonus"] = value
