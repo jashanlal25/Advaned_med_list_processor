@@ -506,7 +506,7 @@ public final class MainActivity extends Activity {
                     + "if(!rows.length)return;var html='<!doctype html>'+doc.documentElement.outerHTML;if(html===lastHtmlByFrame[key])return;lastHtmlByFrame[key]=html;"
                     + "window['MedListGenericCapture'].postMessage(JSON.stringify({url:location.href,frame:key,count:rows.length,html:html}));};"
                     + "var send=function(){if(!loaded||!document.documentElement)return;collect(document,frameKey);"
-                    + "if(window===window.top)Array.from(document.querySelectorAll('iframe,frame')).forEach(function(f,i){try{if(!f.__medlistLoadHook){f.__medlistLoadHook=true;f.addEventListener('load',schedule);}"
+                    + "Array.from(document.querySelectorAll('iframe,frame')).forEach(function(f,i){try{if(!f.__medlistLoadHook){f.__medlistLoadHook=true;f.addEventListener('load',schedule);}"
                     + "var d=f.contentDocument;if(d&&d.location.protocol==='about:'){if(!d.__medlistCaptureObserved){d.__medlistCaptureObserved=true;new MutationObserver(schedule).observe(d,{childList:true,subtree:true,characterData:true,attributes:true});}collect(d,frameKey+'-child-'+i);}}catch(e){}});};"
                     + "window.addEventListener('load',function(){loaded=true;schedule();},{once:true});"
                     + "new MutationObserver(schedule).observe(document,{childList:true,subtree:true,characterData:true,attributes:true});"
