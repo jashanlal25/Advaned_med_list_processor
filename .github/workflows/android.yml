@@ -3,6 +3,7 @@ on:
   push:
     paths:
       - 'android/**'
+      - 'templates/**'
       - '.github/workflows/android.yml'
       - 'app.py'
       - 'search_medicines.py'
