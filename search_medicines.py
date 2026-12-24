@@ -210,7 +210,7 @@ class MedicineSearcher:
         generic_rows, _diagnostics = extract_generic_medicine_rows(html_content)
         medicines.extend({
             'name': row['name'].title(),
-            'discount': row.get('discount') or row.get('bonus') or '',
+            'discount': row.get('discount') or '',
             'code': row.get('code', ''),
             'tp': row.get('tp', ''),
             'bonus': row.get('bonus', ''),
