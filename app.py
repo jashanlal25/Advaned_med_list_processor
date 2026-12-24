@@ -465,6 +465,16 @@ def fetch_vendor_link():
                          max_age=0)
     response.headers['Cache-Control'] = 'no-store'
     response.headers['X-MedList-Filename'] = filename
+    # Report the validated medicine-row count to the client for its save message.
+    soup = BeautifulSoup(html.decode('utf-8', errors='replace'), 'html.parser')
+    if filename.startswith('ANAS_'):
+        table = soup.find('tbody', id='itemsBody')
+        row_class = 'item-row'
+    else:
+        table = soup.find('tbody', id='myTable')
+        row_class = 'item'
+    rows = table.find_all('tr', class_=row_class, recursive=False) if table else []
+    response.headers['X-MedList-Row-Count'] = str(len(rows))
     return response
 
 @app.route('/upload', methods=['POST'])
