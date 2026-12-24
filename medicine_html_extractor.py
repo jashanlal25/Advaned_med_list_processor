@@ -93,8 +93,8 @@ def _row_record(row, cells, indexes, name_index):
     # is the most likely trade price; a following numeric value is retained as tax.
     if not values["tp"] and numeric_after_name:
         values["tp"] = numeric_after_name[0]
-    if not values["tax"] and len(numeric_after_name) > 1:
-        values["tax"] = numeric_after_name[-1]
+        if not values["tax"] and len(numeric_after_name) > 1:
+            values["tax"] = numeric_after_name[-1]
     # A code alone is not enough to accept a row as a medicine offer.
     if not any(values[kind] for kind in ("discount", "tp", "bonus", "tax")):
         return None
