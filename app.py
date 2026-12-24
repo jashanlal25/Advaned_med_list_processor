@@ -380,6 +380,7 @@ def build_import_diagnostics(html_content, results):
         "tables_seen": len(tables),
         "duplicate_tables": len(table_signatures) - len(set(table_signatures)),
         "frames_seen": len(soup.find_all(["iframe", "frame"])),
+        "frame_documents_captured": (html_content or "").count("<!-- captured supplier frame -->"),
         "table_rows_seen": len(soup.find_all("tr")),
         "known_format_rows": len(known_rows),
         "generic_rows_detected": len(generic_rows),
