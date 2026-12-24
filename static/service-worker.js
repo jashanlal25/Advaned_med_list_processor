@@ -30,6 +30,7 @@ const NETWORK_ONLY_PREFIXES = [
   '/search-medicines',
   '/deduplicate-upload',
   '/generate-html',
+  '/publish-html',
   '/download',
   '/download-html',
   '/preview-html',
