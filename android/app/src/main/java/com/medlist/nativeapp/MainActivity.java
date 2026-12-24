@@ -361,7 +361,6 @@ public final class MainActivity extends Activity {
             // Keep a short, query-free trace of resources requested by the offer
             // page. This distinguishes an empty shell from failed scripts/API calls.
             final List<String> networkSignals = Collections.synchronizedList(new ArrayList<>());
-            final boolean[] frameCaptureInstalled = {false};
             final Runnable cleanup = () -> {
                 if (!finished[0]) {
                     finished[0] = true;
@@ -427,7 +426,6 @@ public final class MainActivity extends Activity {
                                 + "; frames=" + data.optJSONArray("frames")
                                 + "; frameCount=" + data.optInt("frameCount", -1)
                                 + "; frameError=" + data.optString("frameError", "")
-                                + "; frameSandbox=" + (capture.evaluateJavascript("(function(){var f=document.querySelector('iframe');return f?String(f.getAttribute('sandbox')):'none';})()", null) == null ? "unknown" : "reported")
                                 + "; resources=" + data.optJSONArray("resources")
                                 + "; androidNetwork=" + new JSONArray(networkSignals).toString();
                         } catch (Exception e) {
@@ -526,7 +524,6 @@ public final class MainActivity extends Activity {
                     + "new MutationObserver(send).observe(document,{childList:true,subtree:true});"
                     + "}catch(e){}})();";
                 WebViewCompat.addDocumentStartJavaScript(capture, frameScript, Collections.singleton("*"));
-                frameCaptureInstalled[0] = true;
             }
             capture.setWebChromeClient(new WebChromeClient() {
                 @Override public boolean onConsoleMessage(ConsoleMessage message) {
