@@ -6,7 +6,7 @@ module is a fallback for unfamiliar table layouts and never executes page script
 import re
 from bs4 import BeautifulSoup
 
-NAME_HEADERS = ("medicine", "product", "item name", "drug", "description", "particular", "product description", "medicine name")
+NAME_HEADERS = ("medicine", "product", "item name", "drug", "description", "particular", "product description", "medicine name", "name")
 CODE_HEADERS = ("code", "item code", "product code", "sku", "sr no", "sr#", "serial")
 DISCOUNT_HEADERS = ("discount", "disc", "disc %", "off %", "percentage")
 TP_HEADERS = ("tp", "trade price", "price", "rate", "unit price")
@@ -81,8 +81,11 @@ def extract_generic_medicine_rows(html):
         if not rows:
             continue
         diagnostics["rows_seen"] += len(rows)
-        header_row = next((row for row in rows
-                           if row.find("th") or row.find_parent("thead")), None)
+        def is_header_row(row):
+            cells = row.find_all(["th", "td"], recursive=False)
+            recognized = sum(1 for cell in cells if _header_kind(_text(cell)))
+            return bool(row.find("th") or row.find_parent("thead") or recognized >= 2)
+        header_row = next((row for row in rows if is_header_row(row)), None)
         header_cells = header_row.find_all(["th", "td"], recursive=False) if header_row else []
         indexes = {}
         for i, cell in enumerate(header_cells):
