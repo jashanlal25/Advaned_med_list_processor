@@ -14,7 +14,7 @@ function extractJavaStringExpression(variableName, endMarker) {
     assert(first, 'Could not read first Java string for ' + variableName);
     const pieces = [JSON.parse('"' + first[1] + '"')];
     const rest = block.slice(first.index + first[0].length);
-    for (const match of rest.matchAll(/\\+\\s*"((?:\\\\.|[^"\\\\])*)"/g)) {
+    for (const match of rest.matchAll(/\+\s*"((?:\\\\.|[^"\\\\])*)"/g)) {
         pieces.push(JSON.parse('"' + match[1] + '"'));
     }
     return pieces.join('');
