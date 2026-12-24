@@ -356,6 +356,7 @@ def process_htm_content(html_content, decrease_value=1, stock_format=False, new_
 
 def build_import_diagnostics(html_content, results):
     """Summarize what the HTML importer inspected without changing its output."""
+    from medicine_html_extractor import extract_generic_medicine_rows
     soup = BeautifulSoup(html_content or "", "html.parser")
     tables = soup.find_all("table")
     table_signatures = [str(table) for table in tables]
