@@ -131,14 +131,13 @@ class MedicineSearcher:
                     disc_num = float(disc_raw) if disc_raw else 0.0
                 except ValueError:
                     disc_num = 0.0
-                discount = f"{disc_num:.2f}%" if disc_num > 0 else (bonus or "0.00%")
+                discount = f"{disc_num:.2f}%" if disc_num > 0 else "0.00%"
                 medicines.append({
                     'name': name.title(),
                     'discount': discount,
                     'raw_data': str(item)
                 })
-            return medicines
-
+ 
         # Old format: <tr class="item">
         items = soup.find_all("tr", class_="item")
         for item in items:
