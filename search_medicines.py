@@ -16,6 +16,8 @@ class MedicineSearcher:
         with open(file_path, 'r', encoding='utf-8', errors='ignore') as file:
             html_content = file.read()
 
+        from medicine_html_extractor import deduplicate_html_tables
+        html_content, _duplicate_tables = deduplicate_html_tables(html_content)
         soup = BeautifulSoup(html_content, "html.parser")
 
         # Try to extract company name from various possible locations
