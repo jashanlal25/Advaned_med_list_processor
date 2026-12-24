@@ -351,6 +351,7 @@ def process_htm_content(html_content, decrease_value=1, stock_format=False, new_
             'tp': _fmt_tp(row.get('tp', '')),
             'bonus': row.get('bonus', ''),
             'tax': _fmt_tp(row.get('tax', '')) or '0.00',
+            'raw_data': row.get('raw_data', ''),
         })
 
     return results
