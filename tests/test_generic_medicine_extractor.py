@@ -1,6 +1,9 @@
 """Tests for conservative generic supplier-table extraction."""
+import os
+import tempfile
 import unittest
 
+from search_medicines import MedicineSearcher
 from medicine_html_extractor import deduplicate_html_tables, extract_generic_medicine_rows
 
 
@@ -26,6 +29,24 @@ class GenericMedicineExtractorTests(unittest.TestCase):
         rows, _ = extract_generic_medicine_rows(html)
         self.assertEqual([row["name"] for row in rows],
                          ["CALAMOX 625MG TAB", "ARINAC FORTE TAB"])
+
+    def test_new_format_rows_keep_bonus_and_other_fields_separate(self):
+        html = """<table><tr class="item-row" data-name="CALAMOX 625MG"
+        data-code="MED-22" data-tp="250.00" data-disc="0" data-bonus="10+1"
+        data-tax="18"><td class="cell-name">CALAMOX 625MG</td></tr></table>"""
+        with tempfile.NamedTemporaryFile("w", suffix=".htm", delete=False, encoding="utf-8") as handle:
+            handle.write(html)
+            path = handle.name
+        try:
+            rows = MedicineSearcher().extract_medicines_from_html(path)
+        finally:
+            os.unlink(path)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["discount"], "0.00%")
+        self.assertEqual(rows[0]["bonus"], "10+1")
+        self.assertEqual(rows[0]["code"], "MED-22")
+        self.assertEqual(rows[0]["tp"], "250.00")
+        self.assertEqual(rows[0]["tax"], "18")
 
     def test_bonus_only_column_does_not_become_a_discount(self):
         html = """<table><tr><th>Medicine</th><th>Trade Price</th><th>Bonus Scheme</th></tr>
