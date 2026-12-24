@@ -1,7 +1,7 @@
 """Tests for conservative generic supplier-table extraction."""
 import unittest
 
-from medicine_html_extractor import extract_generic_medicine_rows
+from medicine_html_extractor import deduplicate_html_tables, extract_generic_medicine_rows
 
 
 class GenericMedicineExtractorTests(unittest.TestCase):
@@ -45,6 +45,21 @@ class GenericMedicineExtractorTests(unittest.TestCase):
         self.assertEqual({row["name"] for row in rows}, {"AZOMAX 250MG", "BRUFEN 400MG"})
         self.assertEqual(stats["tables_seen"], 3)
         self.assertEqual(stats["tables_used"], 2)
+
+    def test_skips_exact_duplicate_tables_and_reports_them(self):
+        table = """<table><tr><th>Medicine</th><th>Discount</th></tr>
+        <tr><td>AZOMAX 250MG</td><td>8%</td></tr></table>"""
+        rows, stats = extract_generic_medicine_rows(table + table)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["name"], "AZOMAX 250MG")
+        self.assertEqual(stats["duplicate_tables"], 1)
+        self.assertEqual(stats["duplicate_rows_skipped"], 2)
+
+    def test_dedupe_preserves_original_html_when_no_duplicates_exist(self):
+        html = "<html><body><p>Keep this markup</p></body></html>"
+        cleaned, duplicates = deduplicate_html_tables(html)
+        self.assertEqual(cleaned, html)
+        self.assertEqual(duplicates, 0)
 
     def test_rejects_totals_and_code_only_rows(self):
         html = """<table><tr><th>Medicine</th><th>Discount</th></tr>
