@@ -6,7 +6,7 @@ module is a fallback for unfamiliar table layouts and never executes page script
 import re
 from bs4 import BeautifulSoup
 
-NAME_HEADERS = ("medicine", "product", "item name", "drug", "description", "particular", "product description", "medicine name", "name")
+NAME_HEADERS = ("medicine", "product", "item name", "drug", "description", "particular", "product description", "product name", "medicine name", "name")
 CODE_HEADERS = ("code", "item code", "product code", "sku", "sr no", "sr#", "serial")
 DISCOUNT_HEADERS = ("discount", "disc", "disc %", "off %", "percentage")
 TP_HEADERS = ("tp", "trade price", "price", "rate", "unit price")
@@ -23,12 +23,19 @@ def _text(cell):
 def _header_kind(value):
     value = re.sub(r"[^a-z0-9#%]", " ", value.lower())
     value = " ".join(value.split())
-    for kind, words in (
+    groups = (
         ("name", NAME_HEADERS), ("code", CODE_HEADERS),
         ("discount", DISCOUNT_HEADERS), ("tp", TP_HEADERS),
         ("bonus", BONUS_HEADERS), ("tax", TAX_HEADERS),
-    ):
-        if value in words or any(value.startswith(word + " ") for word in words):
+    )
+    # Exact header matches must win before prefix matches: otherwise the
+    # generic "product" synonym could misclassify "Product Code" as a name.
+    for kind, words in groups:
+        if value in words:
+            return kind
+    for kind, words in groups:
+        if any(value.startswith(word + " ") for word in words
+               if word not in ("product", "medicine", "name", "code")):
             return kind
     return None
 
