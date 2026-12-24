@@ -1,0 +1,129 @@
+"""Conservative, layout-tolerant medicine row extraction for supplier HTML.
+
+Known supplier formats remain handled by their existing specialized parsers. This
+module is a fallback for unfamiliar table layouts and never executes page scripts.
+"""
+import re
+from bs4 import BeautifulSoup
+
+NAME_HEADERS = ("medicine", "product", "item name", "drug", "description", "particular")
+CODE_HEADERS = ("code", "item code", "product code", "sku", "sr no", "sr#", "serial")
+DISCOUNT_HEADERS = ("discount", "disc", "disc %", "offer", "off %", "percentage")
+TP_HEADERS = ("tp", "trade price", "price", "rate", "unit price")
+BONUS_HEADERS = ("bonus", "scheme", "offer qty", "free", "quantity offer")
+TAX_HEADERS = ("tax", "gst", "sales tax")
+_NUMERIC = re.compile(r"^[\s₹$€£]*-?\d[\d,]*(?:\.\d+)?\s*%?\s*$")
+_CODE = re.compile(r"^[A-Za-z]{0,3}[-/]?\d{2,}[A-Za-z0-9/-]*$")
+
+
+def _text(cell):
+    return " ".join(cell.stripped_strings).strip()
+
+
+def _header_kind(value):
+    value = re.sub(r"[^a-z0-9#%]", " ", value.lower())
+    value = " ".join(value.split())
+    for kind, words in (
+        ("name", NAME_HEADERS), ("code", CODE_HEADERS),
+        ("discount", DISCOUNT_HEADERS), ("tp", TP_HEADERS),
+        ("bonus", BONUS_HEADERS), ("tax", TAX_HEADERS),
+    ):
+        if value in words or any(value.startswith(word + " ") for word in words):
+            return kind
+    return None
+
+
+def _looks_like_name(value):
+    value = " ".join(value.split())
+    if len(value) < 3 or len(value) > 160 or not any(ch.isalpha() for ch in value):
+        return False
+    if _NUMERIC.fullmatch(value) or _CODE.fullmatch(value):
+        return False
+    if value.lower() in {"total", "subtotal", "grand total", "net total", "description", "medicine", "product"}:
+        return False
+    return True
+
+
+def _value(cells, indexes, kind):
+    index = indexes.get(kind)
+    return _text(cells[index]) if index is not None and index < len(cells) else ""
+
+
+def _row_record(row, cells, indexes, name_index):
+    name = _text(cells[name_index]) if name_index < len(cells) else ""
+    if not _looks_like_name(name):
+        return None
+    values = {kind: _value(cells, indexes, kind)
+              for kind in ("code", "discount", "tp", "bonus", "tax")}
+    if not any(values.values()):
+        candidates = [_text(cell) for i, cell in enumerate(cells) if i != name_index]
+        if not any(_NUMERIC.fullmatch(value) or "%" in value or
+                   re.search(r"\b\d+\s*\+\s*\d+\b", value) for value in candidates):
+            return None
+    return {
+        "name": name, "discount": values["discount"], "code": values["code"],
+        "tp": values["tp"], "bonus": values["bonus"], "tax": values["tax"],
+        "raw_data": str(row),
+    }
+
+
+def extract_generic_medicine_rows(html):
+    """Return medicine records and import diagnostics from generic HTML tables."""
+    soup = BeautifulSoup(html or "", "html.parser")
+    records = []
+    diagnostics = {
+        "tables_seen": len(soup.find_all("table")), "tables_used": 0,
+        "rows_seen": 0, "rows_extracted": 0, "rows_rejected": 0,
+        "strategy": "generic-table-fallback",
+    }
+    for table in soup.find_all("table"):
+        rows = table.find_all("tr")
+        if not rows:
+            continue
+        diagnostics["rows_seen"] += len(rows)
+        header_row = next((row for row in rows
+                           if row.find("th") or row.find_parent("thead")), None)
+        header_cells = header_row.find_all(["th", "td"], recursive=False) if header_row else []
+        indexes = {}
+        for i, cell in enumerate(header_cells):
+            kind = _header_kind(_text(cell))
+            if kind and kind not in indexes:
+                indexes[kind] = i
+        name_index = indexes.get("name")
+        data_rows = [row for row in rows if row is not header_row and
+                     not row.find_parent("thead") and
+                     "item" not in (row.get("class") or []) and
+                     "item-row" not in (row.get("class") or [])]
+        if name_index is None and data_rows:
+            width = max((len(row.find_all(["td", "th"], recursive=False))
+                         for row in data_rows), default=0)
+            scores = []
+            for col in range(width):
+                good = total = 0
+                for row in data_rows[:30]:
+                    cells = row.find_all(["td", "th"], recursive=False)
+                    if col < len(cells):
+                        total += 1
+                        if _looks_like_name(_text(cells[col])):
+                            good += 1
+                scores.append((good / total if total else 0, good, col))
+            if scores:
+                score, good, name_index = max(scores)
+                if score < 0.6 or good < 2:
+                    name_index = None
+        if name_index is None:
+            diagnostics["rows_rejected"] += len(data_rows)
+            continue
+        used = False
+        for row in data_rows:
+            cells = row.find_all(["td", "th"], recursive=False)
+            record = _row_record(row, cells, indexes, name_index) if len(cells) > name_index else None
+            if record is None:
+                diagnostics["rows_rejected"] += 1
+                continue
+            records.append(record)
+            used = True
+        if used:
+            diagnostics["tables_used"] += 1
+    diagnostics["rows_extracted"] = len(records)
+    return records, diagnostics
