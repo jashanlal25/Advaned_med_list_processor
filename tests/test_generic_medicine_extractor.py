@@ -46,6 +46,14 @@ class GenericMedicineExtractorTests(unittest.TestCase):
         self.assertEqual(rows[0]["bonus"], "10+1")
         self.assertEqual(rows[0]["tax"], "18")
 
+    def test_headerless_price_with_rs_currency_prefix_is_preserved(self):
+        html = """<table><tr><td>001</td><td>CEFSPAN 200MG</td>
+        <td>Rs. 250.00</td><td>8%</td></tr></table>"""
+        rows, _ = extract_generic_medicine_rows(html)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["tp"], "Rs. 250.00")
+        self.assertEqual(rows[0]["discount"], "8%")
+
     def test_new_format_rows_keep_bonus_and_other_fields_separate(self):
         html = """<table><tr class="item-row" data-name="CALAMOX 625MG"
         data-code="MED-22" data-tp="250.00" data-disc="0" data-bonus="10+1"
