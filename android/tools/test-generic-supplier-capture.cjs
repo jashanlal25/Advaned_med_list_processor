@@ -77,6 +77,20 @@ assert.match(page, /window\.MedListNativeGeneric/);
 assert.match(page, /isSafeGenericSupplierUrl/);
 assert.match(page, /SUPPLIER_/);
 
+// Compile and exercise the exact nested diagnostics template literal.
+const diagnosticsStart = page.indexOf('${diagnostics && Number(diagnostics.tables_seen || 0) > 0 ?');
+const diagnosticsEnd = page.indexOf('<div class="stats">', diagnosticsStart);
+assert(diagnosticsStart >= 0 && diagnosticsEnd > diagnosticsStart, 'Missing import diagnostics template');
+const diagnosticsTemplate = page.slice(diagnosticsStart, diagnosticsEnd).trim();
+const renderDiagnostics = new Function('diagnostics', 'return `' + diagnosticsTemplate + '`;');
+const diagnosticsHtml = renderDiagnostics({
+    tables_seen: 2, frame_documents_captured: 3, rows_extracted: 4,
+    generic_rows_detected: 4, generic_rows_rejected: 1, duplicate_tables: 1,
+    repeated_row_signatures: 0,
+    generic_rejection_reasons: {no_medicine_name_column: 1, row_not_medicine: 0}
+});
+assert.match(diagnosticsHtml, /1 rows without a medicine-name column/);
+
 // Ordinary commits run checks only. One consolidated test APK is opt-in, while
 // main retains its own production APK release path.
 assert.match(workflow, /build-test-apk:/);
