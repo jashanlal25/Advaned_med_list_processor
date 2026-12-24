@@ -74,21 +74,44 @@ def _row_record(row, cells, indexes, name_index):
     }
 
 
+def deduplicate_html_tables(html):
+    """Remove byte-for-byte duplicate table markup before any row parser runs."""
+    soup = BeautifulSoup(html or "", "html.parser")
+    seen = set()
+    duplicates = 0
+    for table in soup.find_all("table"):
+        signature = str(table)
+        if signature in seen:
+            table.decompose()
+            duplicates += 1
+        else:
+            seen.add(signature)
+    return str(soup), duplicates
+
+
 def extract_generic_medicine_rows(html):
     """Return medicine records and import diagnostics from generic HTML tables."""
     soup = BeautifulSoup(html or "", "html.parser")
     records = []
     diagnostics = {
         "tables_seen": len(soup.find_all("table")), "tables_used": 0,
+        "duplicate_tables": 0, "duplicate_rows_skipped": 0,
         "rows_seen": 0, "rows_extracted": 0, "rows_rejected": 0,
         "rejected_reasons": {"no_medicine_name_column": 0, "row_not_medicine": 0},
         "strategy": "generic-table-fallback",
     }
+    seen_tables = set()
     for table in soup.find_all("table"):
         rows = table.find_all("tr")
         if not rows:
             continue
         diagnostics["rows_seen"] += len(rows)
+        signature = str(table)
+        if signature in seen_tables:
+            diagnostics["duplicate_tables"] += 1
+            diagnostics["duplicate_rows_skipped"] += len(rows)
+            continue
+        seen_tables.add(signature)
         def is_header_row(row):
             cells = row.find_all(["th", "td"], recursive=False)
             recognized = sum(1 for cell in cells if _header_kind(_text(cell)))
