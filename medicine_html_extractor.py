@@ -62,17 +62,44 @@ def _row_record(row, cells, indexes, name_index):
         return None
     values = {kind: _value(cells, indexes, kind)
               for kind in ("code", "discount", "tp", "bonus", "tax")}
-    if not any(values.values()):
-        candidates = [_text(cell) for i, cell in enumerate(cells) if i != name_index]
-        if not any(_NUMERIC.fullmatch(value) or "%" in value or
-                   re.search(r"\b\d+\s*\+\s*\d+\b", value) for value in candidates):
-            return None
+    numeric_after_name = []
+    for index, cell in enumerate(cells):
+        if index == name_index:
+            continue
+        value = _text(cell)
+        if not value:
+            continue
+        if not values["discount"] and "%" in value:
+            values["discount"] = value
+            continue
+        if not values["bonus"] and re.search(r"\\b\\d+\\s*\\+\\s*\\d+\\b", value):
+            values["bonus"] = value
+            continue
+        if not values["code"] and index < name_index and len(value) <= 24:
+            values["code"] = value
+            continue
+        if (not values["code"] and _CODE.fullmatch(value)) or (
+            not values["code"] and re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{2,19}", value)
+            and any(ch.isdigit() for ch in value)
+        ):
+            values["code"] = value
+            continue
+        if index > name_index and _NUMERIC.fullmatch(value):
+            numeric_after_name.append(value)
+    # When headers are absent, the first numeric value after the medicine name
+    # is the most likely trade price; a following numeric value is retained as tax.
+    if not values["tp"] and numeric_after_name:
+        values["tp"] = numeric_after_name[0]
+    if not values["tax"] and len(numeric_after_name) > 1:
+        values["tax"] = numeric_after_name[-1]
+    # A code alone is not enough to accept a row as a medicine offer.
+    if not any(values[kind] for kind in ("discount", "tp", "bonus", "tax")):
+        return None
     return {
         "name": name, "discount": values["discount"], "code": values["code"],
         "tp": values["tp"], "bonus": values["bonus"], "tax": values["tax"],
         "raw_data": str(row),
     }
-
 
 def deduplicate_html_tables(html):
     """Remove byte-for-byte duplicate table markup before any row parser runs."""
