@@ -4,6 +4,30 @@ const assert = require('assert');
 const java = fs.readFileSync('android/app/src/main/java/com/medlist/nativeapp/MainActivity.java', 'utf8');
 const page = fs.readFileSync('templates/index.html', 'utf8');
 
+function extractJavaStringExpression(variableName, endMarker) {
+    const start = java.indexOf('String ' + variableName + ' =');
+    assert.notStrictEqual(start, -1, 'Missing JavaScript string ' + variableName);
+    const end = java.indexOf(endMarker, start);
+    assert.notStrictEqual(end, -1, 'Missing end marker for ' + variableName);
+    const block = java.slice(start, end);
+    const first = block.match(new RegExp('String ' + variableName + ' = "((?:\\\\.|[^"\\\\])*)"'));
+    assert(first, 'Could not read first Java string for ' + variableName);
+    const pieces = [JSON.parse('"' + first[1] + '"')];
+    const rest = block.slice(first.index + first[0].length);
+    for (const match of rest.matchAll(/\\+\\s*"((?:\\\\.|[^"\\\\])*)"/g)) {
+        pieces.push(JSON.parse('"' + match[1] + '"'));
+    }
+    return pieces.join('');
+}
+
+// Parse the exact scripts embedded in the Java WebView bridges. This catches
+// malformed regex literals/escaping before the Android app is built.
+new Function(extractJavaStringExpression('captureScript',
+    'WebViewCompat.addDocumentStartJavaScript(capture, captureScript'));
+new Function(extractJavaStringExpression('frameScript',
+    'WebViewCompat.addDocumentStartJavaScript(capture, frameScript'));
+
+
 // The trusted MedList page can request a generic capture, but supplier pages
 // receive only a data-returning bridge inside the isolated WebView.
 assert.match(java, /addWebMessageListener\(web, "MedListNativeGeneric"/);
