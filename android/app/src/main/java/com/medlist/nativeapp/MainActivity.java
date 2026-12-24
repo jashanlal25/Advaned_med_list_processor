@@ -297,6 +297,28 @@ public final class MainActivity extends Activity {
         } catch (Exception e) { return false; }
     }
 
+    private static String safeTehseenResourceLabel(String raw) {
+        try {
+            java.net.URI uri = new java.net.URI(raw);
+            String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
+            String path = uri.getPath() == null ? "/" : uri.getPath();
+            String[] parts = path.split("/", -1);
+            for (int i = 0; i < parts.length; i++) {
+                if (parts[i].length() > 24 || parts[i].matches("(?i)[0-9a-f]{24,}"))
+                    parts[i] = "[redacted]";
+            }
+            return (uri.getScheme() == null ? "" : uri.getScheme() + "://") + host + String.join("/", parts);
+        } catch (Exception e) { return "(unavailable)"; }
+    }
+
+    private static void addTehseenSignal(List<String> signals, String kind, String rawUrl, String detail) {
+        String entry = kind + ":" + safeTehseenResourceLabel(rawUrl);
+        if (detail != null && !detail.isEmpty()) entry += ":" + detail;
+        synchronized (signals) {
+            if (signals.size() < 30) signals.add(entry);
+        }
+    }
+
     private void captureTehseen(String rawMessage, androidx.webkit.JavaScriptReplyProxy reply) {
         final String target;
         String requestId = "";
@@ -336,6 +358,9 @@ public final class MainActivity extends Activity {
             final Handler handler = new Handler(Looper.getMainLooper());
             final int[] attempts = {0};
             final boolean[] finished = {false};
+            // Keep a short, query-free trace of resources requested by the offer
+            // page. This distinguishes an empty shell from failed scripts/API calls.
+            final List<String> networkSignals = Collections.synchronizedList(new ArrayList<>());
             final Runnable cleanup = () -> {
                 if (!finished[0]) {
                     finished[0] = true;
@@ -346,9 +371,15 @@ public final class MainActivity extends Activity {
                     capture.destroy();
                 }
             };
+            // Keep the capture WebView at the device's real viewport size.
+            // A 1x1 WebView can trigger responsive CSS that hides/reflows the
+            // Tehseen offer table, so DOM polling never sees any medicine rows.
             capture.setAlpha(0.01f);
+            capture.setClickable(false);
+            capture.setFocusable(false);
             capture.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            ((ViewGroup) getWindow().getDecorView()).addView(capture, new ViewGroup.LayoutParams(1, 1));
+            ((ViewGroup) getWindow().getDecorView()).addView(capture,
+                new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             handler.postDelayed(() -> {
                 if (!finished[0]) {
                     sendTehseenError(reply, captureId, "Tehseen took too long to load. Please retry.");
@@ -360,15 +391,58 @@ public final class MainActivity extends Activity {
             poll[0] = () -> {
                 if (finished[0]) return;
                 if (++attempts[0] > 60) {
-                    sendTehseenError(reply, captureId, "Tehseen did not load its medicine table. Check the link and try again.");
-                    cleanup.run();
+                    String diagnosticScript = "(function(){try{"
+                        + "var safe=function(raw){try{var u=new URL(raw,location.href);var p=u.pathname.split('/').map(function(s){return s.length>24?'[redacted]':s;}).join('/');return u.origin+p;}catch(e){return '(unavailable)';}};"
+                        + "var frame=document.querySelector('iframe');var d=document;var frameError='';"
+                        + "if(frame){try{if(frame.contentDocument){d=frame.contentDocument;}else{frameError='contentDocument unavailable';}}catch(e){frameError=String(e&&e.message||e);}}"
+                        + "var rows=Array.from(d.querySelectorAll('tr.item'));"
+                        + "var allRows=Array.from(d.querySelectorAll('tr'));"
+                        + "var bodies=Array.from(d.querySelectorAll('tbody')).map(function(x){return {id:x.id||'',className:String(x.className||''),rows:x.querySelectorAll('tr').length};}).slice(0,12);"
+                        + "var rowClasses=Array.from(new Set(allRows.map(function(x){return String(x.className||'').trim();}).filter(Boolean))).slice(0,20);"
+                        + "var scripts=Array.from(d.scripts).map(function(x){return x.src?safe(x.src):'inline';}).slice(0,20);"
+                        + "var frames=Array.from(d.querySelectorAll('iframe,frame')).map(function(x){return safe(x.src||x.getAttribute('src')||'');}).slice(0,20);"
+                        + "var resources=performance.getEntriesByType('resource').slice(-30).map(function(x){return {url:safe(x.name),type:x.initiatorType||''};});"
+                        + "return JSON.stringify({stage:'dom-row-detection',readyState:d.readyState,title:(d.title||'').slice(0,160),"
+                        + "page:safe(d.location.href),bodyLength:(d.body&&d.body.innerText||'').length,"
+                        + "itemRows:rows.length,allRows:allRows.length,tbody:bodies,rowClasses:rowClasses,"
+                        + "tableIds:Array.from(d.querySelectorAll('table')).map(function(x){return x.id||'(no id)';}).slice(0,12),"
+                        + "scriptSrcs:scripts,frames:frames,frameCount:window.frames.length,frameError:frameError,resources:resources});"
+                        + "}catch(e){return JSON.stringify({stage:'dom-diagnostic',error:String(e&&e.message||e)});}})()";
+                    capture.evaluateJavascript(diagnosticScript, diagnosticResult -> {
+                        String details = "stage=dom-row-detection; attempts=" + attempts[0];
+                        try {
+                            Object decoded = new org.json.JSONTokener(diagnosticResult).nextValue();
+                            JSONObject data = decoded instanceof String ? new JSONObject((String) decoded) : (JSONObject) decoded;
+                            details += "; readyState=" + data.optString("readyState", "unknown")
+                                + "; page=" + data.optString("page", "unknown")
+                                + "; title=" + data.optString("title", "unknown")
+                                + "; bodyTextLength=" + data.optInt("bodyLength", -1)
+                                + "; tr.item=" + data.optInt("itemRows", -1)
+                                + "; allTr=" + data.optInt("allRows", -1)
+                                + "; tbody=" + data.optJSONArray("tbody")
+                                + "; tableIds=" + data.optJSONArray("tableIds")
+                                + "; rowClasses=" + data.optJSONArray("rowClasses")
+                                + "; scriptSrcs=" + data.optJSONArray("scriptSrcs")
+                                + "; frames=" + data.optJSONArray("frames")
+                                + "; frameCount=" + data.optInt("frameCount", -1)
+                                + "; frameError=" + data.optString("frameError", "")
+                                + "; resources=" + data.optJSONArray("resources")
+                                + "; androidNetwork=" + new JSONArray(networkSignals).toString();
+                        } catch (Exception e) {
+                            details += "; diagnosticParseError=" + e.getClass().getSimpleName();
+                        }
+                        sendTehseenError(reply, captureId,
+                            "Tehseen page loaded, but Med List could not identify its medicine rows. " + details);
+                        cleanup.run();
+                    });
                     return;
                 }
                 // Match the server parser's actual contract: a medicine row is
                 // tr.item with at least four cells and a non-empty name in td[1].
                 // Four cells are valid because the parser supports basic offers
                 // without TP/Tax columns as well as extended rows.
-                String script = "(function(){try{var rows=Array.from(document.querySelectorAll('tr.item')).filter(function(r){var c=r.querySelectorAll('td');return c.length>=4&&(c[1].textContent||'').trim();});"
+                String script = "(function(){try{var frame=document.querySelector('iframe');var d=document;if(frame&&frame.contentDocument)d=frame.contentDocument;"
+                    + "var rows=Array.from(d.querySelectorAll('tr.item')).filter(function(r){var c=r.querySelectorAll('td');return c.length>=4&&(c[1].textContent||'').trim();});"
                     + "if(!rows.length)return JSON.stringify({count:0});"
                     + "var tables=Array.from(new Set(rows.map(function(r){return r.closest('table');}).filter(Boolean)));"
                     + "if(!tables.length)return JSON.stringify({count:0});"
@@ -406,7 +480,67 @@ public final class MainActivity extends Activity {
                 });
             };
 
+            // The supplier wraps its offer document in a sandboxed iframe. Its
+            // contentDocument is intentionally opaque to the outer page, so capture
+            // the frame from inside that frame at document start instead.
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) &&
+                WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+                WebViewCompat.addWebMessageListener(capture, "TehseenFrameCapture",
+                    Collections.singleton("*"), (view, message, origin, mainFrame, frameReply) -> {
+                        if (mainFrame || finished[0] || message.getData() == null) return;
+                        try {
+                            JSONObject data = new JSONObject(message.getData());
+                            java.net.URI frameUri = new java.net.URI(data.optString("url", ""));
+                            String host = frameUri.getHost() == null ? "" : frameUri.getHost().toLowerCase(Locale.ROOT);
+                            if (!"https".equalsIgnoreCase(frameUri.getScheme()) ||
+                                !("tehseentraders.com".equals(host) || "www.tehseentraders.com".equals(host)) ||
+                                !"/offer-upload/index.php".equals(frameUri.getPath())) return;
+                            int count = data.optInt("count", 0);
+                            String html = data.optString("html", "");
+                            if (count <= 0 || html.isEmpty() || html.length() > 12 * 1024 * 1024) return;
+                            handler.post(() -> {
+                                if (finished[0]) return;
+                                try {
+                                    JSONObject response = new JSONObject();
+                                    response.put("id", captureId);
+                                    response.put("count", count);
+                                    response.put("html", html);
+                                    reply.postMessage(response.toString());
+                                } catch (JSONException ignored) {}
+                                cleanup.run();
+                            });
+                        } catch (Exception ignored) { /* Ignore malformed/untrusted frame messages. */ }
+                    });
+                String frameScript = "(function(){try{"
+                    + "if(window===window.top||location.protocol!=='https:'||"
+                    + "location.hostname!=='tehseentraders.com'&&location.hostname!=='www.tehseentraders.com'||"
+                    + "location.pathname!=='/offer-upload/index.php')return;"
+                    + "var sent=false,timer=null,loaded=document.readyState==='complete';"
+                    + "var send=function(){if(sent||!loaded)return;var rows=Array.from(document.querySelectorAll('tr.item')).filter(function(r){var c=r.querySelectorAll('td');return c.length>=4&&(c[1].textContent||'').trim();});"
+                    + "if(!rows.length)return;var tables=Array.from(new Set(rows.map(function(r){return r.closest('table');}).filter(Boolean)));if(!tables.length)return;"
+                    + "var html='<!doctype html><html><head><meta charset=\\\"utf-8\\\"></head><body>'+tables.map(function(t){return t.outerHTML;}).join('')+'</body></html>';"
+                    + "sent=true;window['TehseenFrameCapture'].postMessage(JSON.stringify({url:location.href,count:rows.length,html:html}));};"
+                    + "var schedule=function(){if(sent)return;if(timer)clearTimeout(timer);timer=setTimeout(send,2500);};"
+                    + "window.addEventListener('load',function(){loaded=true;schedule();},{once:true});"
+                    + "new MutationObserver(schedule).observe(document,{childList:true,subtree:true,characterData:true});"
+                    + "if(loaded)schedule();"
+                    + "}catch(e){}})();";
+                WebViewCompat.addDocumentStartJavaScript(capture, frameScript, Collections.singleton("*"));
+            }
+            capture.setWebChromeClient(new WebChromeClient() {
+                @Override public boolean onConsoleMessage(ConsoleMessage message) {
+                    if (message.messageLevel() == ConsoleMessage.MessageLevel.ERROR)
+                        addTehseenSignal(networkSignals, "JSERR", message.sourceId(),
+                            String.valueOf(message.lineNumber()));
+                    return true;
+                }
+            });
             capture.setWebViewClient(new WebViewClient() {
+                @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                    if (!request.isForMainFrame())
+                        addTehseenSignal(networkSignals, "REQ", request.getUrl().toString(), request.getMethod());
+                    return super.shouldInterceptRequest(view, request);
+                }
                 @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                     if (!request.isForMainFrame()) return false;
                     if (isTrustedTehseenPage(request.getUrl().toString())) return false;
@@ -424,12 +558,18 @@ public final class MainActivity extends Activity {
                     if (!finished[0]) handler.postDelayed(poll[0], 900);
                 }
                 @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                    if (!request.isForMainFrame())
+                        addTehseenSignal(networkSignals, "ERR", request.getUrl().toString(),
+                            String.valueOf(error.getErrorCode()));
                     if (request.isForMainFrame() && !finished[0]) {
                         sendTehseenError(reply, captureId, "Tehseen page could not load on this device.");
                         cleanup.run();
                     }
                 }
                 @Override public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse response) {
+                    if (!request.isForMainFrame() && response.getStatusCode() >= 400)
+                        addTehseenSignal(networkSignals, "HTTP", request.getUrl().toString(),
+                            String.valueOf(response.getStatusCode()));
                     if (request.isForMainFrame() && !finished[0] && response.getStatusCode() >= 400) {
                         sendTehseenError(reply, captureId, "Tehseen did not allow this offer link to open (HTTP " + response.getStatusCode() + ").");
                         cleanup.run();
