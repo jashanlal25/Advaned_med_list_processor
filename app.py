@@ -322,7 +322,7 @@ def process_htm_content(html_content, decrease_value=1, stock_format=False, new_
 
     # Unknown supplier layouts use the shared conservative extractor only
     # when the established item-row and item parsers found nothing.
-    if not results and not new_format:
+    if not new_format:
         from medicine_html_extractor import extract_generic_medicine_rows
         generic_rows, _diagnostics = extract_generic_medicine_rows(html_content)
         for row in generic_rows:
@@ -332,7 +332,14 @@ def process_htm_content(html_content, decrease_value=1, stock_format=False, new_
             if match and not re.search(r'\\d\\s*NET\\b', row.get('bonus', ''), re.IGNORECASE):
                 try:
                     rate = float(match.group(1)) - decrease_value
-                    ending = '' if discount_end_mark == 'keep' else discount_end_mark
+                    after_percent = original_discount[match.end():].strip()
+                    original_mark = after_percent if len(after_percent) == 1 and after_percent in '.,;:' else ''
+                    if discount_end_mark == 'keep':
+                        ending = original_mark
+                    elif discount_end_mark == '':
+                        ending = ''
+                    else:
+                        ending = discount_end_mark
                     discount_rate = f"{rate:.2f}%{ending}"
                 except ValueError:
                     pass
