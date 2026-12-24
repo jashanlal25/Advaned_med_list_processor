@@ -22,6 +22,7 @@ for module_name, export_name in (
         setattr(stub, export_name, Blueprint(export_name, module_name))
         sys.modules[module_name] = stub
 
+import app as app_module
 from app import _download_vendor_offer
 from supplier_showcase import decode_showcase_html
 
@@ -175,6 +176,21 @@ class AnasShowcaseImportTests(unittest.TestCase):
         self.assertTrue(filename.startswith("ANAS_"))
         self.assertTrue(filename.endswith(".HTM"))
         self.assertTrue(fake.closed)
+
+    def test_fetch_vendor_link_returns_validated_anas_row_count_header(self):
+        html = (
+            '<html><table><tbody id="itemsBody">'
+            + ROWS + ROWS +
+            '</tbody></table></html>'
+        ).encode()
+        with patch.object(app_module, "_download_vendor_offer",
+                          return_value=(html, "ANAS_test.HTM")):
+            response = app_module.app.test_client().post(
+                "/fetch-vendor-link", json={"url": ANAS_URL}
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers.get("X-MedList-Row-Count"), "2")
+        self.assertEqual(response.headers.get("X-MedList-Filename"), "ANAS_test.HTM")
 
 
 if __name__ == "__main__":
