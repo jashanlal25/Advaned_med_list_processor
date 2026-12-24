@@ -15,7 +15,7 @@ final class ShareUpload {
         try {
             URI uri = new URI(value);
             return "https".equalsIgnoreCase(uri.getScheme())
-                && "medlist-git-feature-pwa-vendor-link-import-jashan-lals-projects.vercel.app".equalsIgnoreCase(uri.getHost())
+                && "medlist-git-fix-anas-captured-row-count-jashan-lals-projects.vercel.app".equalsIgnoreCase(uri.getHost())
                 && (uri.getPort() == -1 || uri.getPort() == 443)
                 && uri.getRawUserInfo() == null;
         } catch (Exception e) { return false; }
