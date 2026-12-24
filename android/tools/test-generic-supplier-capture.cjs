@@ -64,6 +64,7 @@ assert.match(java, /totalHtmlChars/);
 assert.match(java, /handler\.postDelayed\(\(\) -> \{/);
 assert.match(java, /document\.querySelectorAll\('table tr'\)/);
 assert.match(java, /document\.querySelectorAll\('iframe,frame'\)/);
+assert.doesNotMatch(java, /if\(window===window\.top\)Array\.from\(document\.querySelectorAll\('iframe,frame'\)\)/);
 assert.match(java, /f\.contentDocument/);
 assert.match(java, /location\.protocol==='about:'/);
 assert.match(java, /document\.documentElement\.outerHTML/);
