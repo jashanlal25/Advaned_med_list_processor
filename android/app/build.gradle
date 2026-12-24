@@ -3,12 +3,12 @@ android {
     namespace 'com.medlist.nativeapp'
     compileSdk 35
     defaultConfig {
-        // Dedicated test package: installs beside the existing MedList app.
-        applicationId 'com.medlist.nativeapp.test'
+        // Public main application identity.
+        applicationId 'com.medlist.nativeapp'
         minSdk 26
         targetSdk 35
-        versionCode 17
-        versionName '1.5.11-test'
+        versionCode 19
+        versionName '1.5.13'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
