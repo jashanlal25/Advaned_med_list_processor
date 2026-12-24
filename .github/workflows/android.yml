@@ -21,6 +21,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+concurrency:
+  group: medlist-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   test:
     runs-on: ubuntu-latest
