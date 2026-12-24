@@ -337,7 +337,7 @@ public final class MainActivity extends Activity {
             String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
             if (!"https".equalsIgnoreCase(uri.getScheme()) || host.length() < 4 ||
                 !host.contains(".") || uri.getRawUserInfo() != null ||
-                uri.getRawFragment() != null || (uri.getPort() != -1 && uri.getPort() != 443))
+                (uri.getPort() != -1 && uri.getPort() != 443))
                 return false;
             if (host.equals("localhost") || host.endsWith(".localhost") ||
                 host.endsWith(".local") || host.endsWith(".internal") ||
