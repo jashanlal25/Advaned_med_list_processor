@@ -12,7 +12,7 @@ DISCOUNT_HEADERS = ("discount", "discount %", "discount%", "discount percent", "
 TP_HEADERS = ("tp", "trade price", "trade rate", "price", "rate", "unit price", "purchase price", "cost price")
 BONUS_HEADERS = ("bonus", "scheme", "offer", "offer qty", "free", "free qty", "bonus qty", "quantity offer")
 TAX_HEADERS = ("tax", "gst", "sales tax", "tax %", "gst %")
-_NUMERIC = re.compile(r"^[\s₹$€£]*-?\d[\d,]*(?:\.\d+)?\s*%?\s*$")
+_NUMERIC = re.compile(r"^(?:\s*(?:rs\.?|pkr|inr|usd|aed)\s*)?[\s₹$€£]*-?\d[\d,]*(?:\.\d+)?\s*%?\s*$", re.IGNORECASE)
 _CODE = re.compile(r"^[A-Za-z]{0,3}[-/]?\d{2,}[A-Za-z0-9/-]*$")
 
 
