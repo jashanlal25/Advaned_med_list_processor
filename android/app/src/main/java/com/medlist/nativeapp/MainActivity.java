@@ -393,18 +393,20 @@ public final class MainActivity extends Activity {
                 if (++attempts[0] > 60) {
                     String diagnosticScript = "(function(){try{"
                         + "var safe=function(raw){try{var u=new URL(raw,location.href);var p=u.pathname.split('/').map(function(s){return s.length>24?'[redacted]':s;}).join('/');return u.origin+p;}catch(e){return '(unavailable)';}};"
-                        + "var rows=Array.from(document.querySelectorAll('tr.item'));"
-                        + "var allRows=Array.from(document.querySelectorAll('tr'));"
-                        + "var bodies=Array.from(document.querySelectorAll('tbody')).map(function(x){return {id:x.id||'',className:String(x.className||''),rows:x.querySelectorAll('tr').length};}).slice(0,12);"
+                        + "var frame=document.querySelector('iframe');var d=document;var frameError='';"
+                        + "if(frame){try{if(frame.contentDocument){d=frame.contentDocument;}else{frameError='contentDocument unavailable';}}catch(e){frameError=String(e&&e.message||e);}}"
+                        + "var rows=Array.from(d.querySelectorAll('tr.item'));"
+                        + "var allRows=Array.from(d.querySelectorAll('tr'));"
+                        + "var bodies=Array.from(d.querySelectorAll('tbody')).map(function(x){return {id:x.id||'',className:String(x.className||''),rows:x.querySelectorAll('tr').length};}).slice(0,12);"
                         + "var rowClasses=Array.from(new Set(allRows.map(function(x){return String(x.className||'').trim();}).filter(Boolean))).slice(0,20);"
-                        + "var scripts=Array.from(document.scripts).map(function(x){return x.src?safe(x.src):'inline';}).slice(0,20);"
-                        + "var frames=Array.from(document.querySelectorAll('iframe,frame')).map(function(x){return safe(x.src||x.getAttribute('src')||'');}).slice(0,20);"
+                        + "var scripts=Array.from(d.scripts).map(function(x){return x.src?safe(x.src):'inline';}).slice(0,20);"
+                        + "var frames=Array.from(d.querySelectorAll('iframe,frame')).map(function(x){return safe(x.src||x.getAttribute('src')||'');}).slice(0,20);"
                         + "var resources=performance.getEntriesByType('resource').slice(-30).map(function(x){return {url:safe(x.name),type:x.initiatorType||''};});"
-                        + "return JSON.stringify({stage:'dom-row-detection',readyState:document.readyState,title:(document.title||'').slice(0,160),"
-                        + "page:safe(location.href),bodyLength:(document.body&&document.body.innerText||'').length,"
+                        + "return JSON.stringify({stage:'dom-row-detection',readyState:d.readyState,title:(d.title||'').slice(0,160),"
+                        + "page:safe(d.location.href),bodyLength:(d.body&&d.body.innerText||'').length,"
                         + "itemRows:rows.length,allRows:allRows.length,tbody:bodies,rowClasses:rowClasses,"
-                        + "tableIds:Array.from(document.querySelectorAll('table')).map(function(x){return x.id||'(no id)';}).slice(0,12),"
-                        + "scriptSrcs:scripts,frames:frames,frameCount:window.frames.length,resources:resources});"
+                        + "tableIds:Array.from(d.querySelectorAll('table')).map(function(x){return x.id||'(no id)';}).slice(0,12),"
+                        + "scriptSrcs:scripts,frames:frames,frameCount:window.frames.length,frameError:frameError,resources:resources});"
                         + "}catch(e){return JSON.stringify({stage:'dom-diagnostic',error:String(e&&e.message||e)});}})()";
                     capture.evaluateJavascript(diagnosticScript, diagnosticResult -> {
                         String details = "stage=dom-row-detection; attempts=" + attempts[0];
@@ -423,6 +425,7 @@ public final class MainActivity extends Activity {
                                 + "; scriptSrcs=" + data.optJSONArray("scriptSrcs")
                                 + "; frames=" + data.optJSONArray("frames")
                                 + "; frameCount=" + data.optInt("frameCount", -1)
+                                + "; frameError=" + data.optString("frameError", "")
                                 + "; resources=" + data.optJSONArray("resources")
                                 + "; androidNetwork=" + new JSONArray(networkSignals).toString();
                         } catch (Exception e) {
@@ -438,7 +441,8 @@ public final class MainActivity extends Activity {
                 // tr.item with at least four cells and a non-empty name in td[1].
                 // Four cells are valid because the parser supports basic offers
                 // without TP/Tax columns as well as extended rows.
-                String script = "(function(){try{var rows=Array.from(document.querySelectorAll('tr.item')).filter(function(r){var c=r.querySelectorAll('td');return c.length>=4&&(c[1].textContent||'').trim();});"
+                String script = "(function(){try{var frame=document.querySelector('iframe');var d=document;if(frame&&frame.contentDocument)d=frame.contentDocument;"
+                    + "var rows=Array.from(d.querySelectorAll('tr.item')).filter(function(r){var c=r.querySelectorAll('td');return c.length>=4&&(c[1].textContent||'').trim();});"
                     + "if(!rows.length)return JSON.stringify({count:0});"
                     + "var tables=Array.from(new Set(rows.map(function(r){return r.closest('table');}).filter(Boolean)));"
                     + "if(!tables.length)return JSON.stringify({count:0});"
