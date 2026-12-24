@@ -452,7 +452,7 @@ public final class MainActivity extends Activity {
                             int count = data.optInt("count", 0);
                             if (!"https".equalsIgnoreCase(originUri.getScheme()) ||
                                 !isSafeGenericSupplierPage(origin.toString() + "/") ||
-                                !isSafeGenericSupplierPage(pageUri.toString()) ||
+                                !isSafeGenericSupplierPage(pageUri.getScheme() + "://" + pageHost + "/") ||
                                 !originHost.equals(pageHost) || frameKey.isEmpty() ||
                                 count <= 0 || html.isEmpty() || html.length() > 12 * 1024 * 1024)
                                 return;
