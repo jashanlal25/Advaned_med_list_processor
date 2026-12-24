@@ -7,7 +7,12 @@ import java.util.*;
 
 /** Native multipart transport; never goes through Chrome or a service worker. */
 final class ShareUpload {
-    static final String ORIGIN = "https://medlist-git-feature-pwa-vendor-link-import-jashan-lals-projects.vercel.app";
+    private static final String TEST_ORIGIN = "https://medlist-git-feature-pwa-vendor-link-import-jashan-lals-projects.vercel.app";
+    private static final String PRODUCTION_ORIGIN = "https://medlist-new.vercel.app";
+    // Keep test APK traffic on its preview and main APK traffic on production,
+    // including after this branch is merged into main.
+    static final String ORIGIN = BuildConfig.APPLICATION_ID.endsWith(".test")
+            ? TEST_ORIGIN : PRODUCTION_ORIGIN;
     static final int MAX_FILE_BYTES = 15 * 1024 * 1024; // Leave room in the server's 16 MiB request limit.
     static final int MAX_RESPONSE_BYTES = 24 * 1024 * 1024;
 
