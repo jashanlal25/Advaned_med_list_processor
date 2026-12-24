@@ -46,6 +46,17 @@ class GenericMedicineExtractorTests(unittest.TestCase):
         self.assertEqual(rows[0]["bonus"], "10+1")
         self.assertEqual(rows[0]["tax"], "18")
 
+    def test_headered_quantity_column_is_not_misclassified_as_tax(self):
+        html = """<table><tr><th>Code</th><th>Medicine</th><th>Qty</th>
+        <th>Trade Price</th><th>Discount</th></tr>
+        <tr><td>001</td><td>CEFSPAN 200MG</td><td>10</td><td>250</td><td>8%</td></tr></table>"""
+        rows, _ = extract_generic_medicine_rows(html)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["code"], "001")
+        self.assertEqual(rows[0]["tp"], "250")
+        self.assertEqual(rows[0]["discount"], "8%")
+        self.assertEqual(rows[0]["tax"], "")
+
     def test_headerless_price_with_rs_currency_prefix_is_preserved(self):
         html = """<table><tr><td>001</td><td>CEFSPAN 200MG</td>
         <td>Rs. 250.00</td><td>8%</td></tr></table>"""
