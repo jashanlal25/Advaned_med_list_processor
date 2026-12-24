@@ -59,6 +59,8 @@ assert.match(java, /originHost\.equals\(pageHost\)/);
 assert.match(java, /frameCount:document\.querySelectorAll\('iframe,frame'\)\.length/);
 assert.match(java, /captured supplier frame/);
 assert.match(java, /12 \* 1024 \* 1024/);
+assert.match(java, /documents\.size\(\) >= 64/);
+assert.match(java, /totalHtmlChars/);
 assert.match(java, /handler\.postDelayed\(\(\) -> \{/);
 assert.match(java, /document\.querySelectorAll\('table tr'\)/);
 assert.match(java, /document\.querySelectorAll\('iframe,frame'\)/);
