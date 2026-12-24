@@ -6,7 +6,7 @@ module is a fallback for unfamiliar table layouts and never executes page script
 import re
 from bs4 import BeautifulSoup
 
-NAME_HEADERS = ("medicine", "product", "item name", "drug", "description", "particular")
+NAME_HEADERS = ("medicine", "product", "item name", "drug", "description", "particular", "product description", "medicine name")
 CODE_HEADERS = ("code", "item code", "product code", "sku", "sr no", "sr#", "serial")
 DISCOUNT_HEADERS = ("discount", "disc", "disc %", "offer", "off %", "percentage")
 TP_HEADERS = ("tp", "trade price", "price", "rate", "unit price")
