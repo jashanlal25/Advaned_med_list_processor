@@ -220,7 +220,7 @@ class MedicineSearcher:
                             if i in (name_col_idx, bonus_index) or '%' in column.text:
                                 continue
                             value = column.text.strip()
-                            if re.fullmatch(r'(?:rs\\.?|pkr|inr|usd|aed)?\\s*[₹$€£]?\\s*-?\\d[\\d,.]*', value, re.IGNORECASE):
+                            if re.fullmatch(r'(?:rs\.?|pkr|inr|usd|aed)?\s*[₹$€£]?\s*-?\d[\d,.]*', value, re.IGNORECASE):
                                 numeric_values.append(value)
                         if numeric_values:
                             tp = numeric_values[-1]
