@@ -1,0 +1,56 @@
+"""Tests for conservative generic supplier-table extraction."""
+import unittest
+
+from medicine_html_extractor import extract_generic_medicine_rows
+
+
+class GenericMedicineExtractorTests(unittest.TestCase):
+    def test_extracts_header_mapped_columns_in_nonstandard_order(self):
+        html = """<table><thead><tr><th>Product Code</th><th>Trade Price</th>
+        <th>Product Description</th><th>GST</th><th>Offer</th><th>Disc %</th></tr></thead>
+        <tbody><tr><td>AB-102</td><td>250.00</td><td>AMOXICILLIN 500MG CAPSULE</td>
+        <td>18</td><td>10+1</td><td>12%</td></tr></tbody></table>"""
+        rows, stats = extract_generic_medicine_rows(html)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["name"], "AMOXICILLIN 500MG CAPSULE")
+        self.assertEqual(rows[0]["code"], "AB-102")
+        self.assertEqual(rows[0]["discount"], "12%")
+        self.assertEqual(rows[0]["tp"], "250.00")
+        self.assertEqual(rows[0]["bonus"], "10+1")
+        self.assertEqual(rows[0]["tax"], "18")
+        self.assertEqual(stats["tables_used"], 1)
+
+    def test_extracts_headerless_three_cell_supplier_rows(self):
+        html = """<table><tr><td>001</td><td>CALAMOX 625MG TAB</td><td>15%</td></tr>
+        <tr><td>002</td><td>ARINAC FORTE TAB</td><td>10+1</td></tr></table>"""
+        rows, _ = extract_generic_medicine_rows(html)
+        self.assertEqual([row["name"] for row in rows],
+                         ["CALAMOX 625MG TAB", "ARINAC FORTE TAB"])
+
+    def test_scans_multiple_tables_and_ignores_non_medicine_table(self):
+        html = """<table><tr><td>Navigation</td><td>Home</td></tr></table>
+        <table><tr><th>Medicine</th><th>Discount</th></tr>
+        <tr><td>AZOMAX 250MG</td><td>8%</td></tr></table>
+        <table><tr><th>Product</th><th>Price</th></tr>
+        <tr><td>BRUFEN 400MG</td><td>120</td></tr></table>"""
+        rows, stats = extract_generic_medicine_rows(html)
+        self.assertEqual({row["name"] for row in rows}, {"AZOMAX 250MG", "BRUFEN 400MG"})
+        self.assertEqual(stats["tables_seen"], 3)
+        self.assertEqual(stats["tables_used"], 2)
+
+    def test_rejects_totals_and_code_only_rows(self):
+        html = """<table><tr><th>Medicine</th><th>Discount</th></tr>
+        <tr><td>Grand Total</td><td>100</td></tr><tr><td>AB123</td><td>10%</td></tr>
+        <tr><td>CEFIXIME 200MG</td><td>10%</td></tr></table>"""
+        rows, _ = extract_generic_medicine_rows(html)
+        self.assertEqual([row["name"] for row in rows], ["CEFIXIME 200MG"])
+
+    def test_empty_or_unrelated_html_returns_diagnostics(self):
+        rows, stats = extract_generic_medicine_rows("<html><body>No tables</body></html>")
+        self.assertEqual(rows, [])
+        self.assertEqual(stats["tables_seen"], 0)
+        self.assertEqual(stats["rows_extracted"], 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
