@@ -1507,7 +1507,7 @@
                 const timer = setTimeout(() => {
                     genericPending.delete(id);
                     reject(new Error('The supplier page did not return medicine rows. It may require sign-in or use a layout that needs a dedicated adapter.'));
-                }, 60000);
+                }, 70000);
                 genericPending.set(id, {resolve, reject, timer});
                 try { genericBridge.postMessage(JSON.stringify({action:'capture', id, url:raw})); }
                 catch (_) {
