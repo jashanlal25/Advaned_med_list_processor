@@ -28,6 +28,25 @@ new Function(extractJavaStringExpression('frameScript',
     'WebViewCompat.addDocumentStartJavaScript(capture, frameScript'));
 
 
+// Exercise the actual URL guards used by the page before the native bridge.
+function getPageFunction(name, nextName) {
+    const start = page.indexOf('function ' + name + '(');
+    const end = page.indexOf('function ' + nextName + '(', start);
+    assert(start >= 0 && end > start, 'Could not isolate ' + name);
+    return new Function(page.slice(start, end) + '\\nreturn ' + name + ';')();
+}
+const isSafeGenericSupplierUrl = getPageFunction('isSafeGenericSupplierUrl', 'captureGenericSupplierOffer');
+assert.strictEqual(isSafeGenericSupplierUrl('https://supplier.example/offer'), true);
+assert.strictEqual(isSafeGenericSupplierUrl('https://supplier.example/offer#items'), true);
+assert.strictEqual(isSafeGenericSupplierUrl('http://supplier.example/offer'), false);
+assert.strictEqual(isSafeGenericSupplierUrl('https://localhost/offer'), false);
+assert.strictEqual(isSafeGenericSupplierUrl('https://127.0.0.1/offer'), false);
+assert.strictEqual(isSafeGenericSupplierUrl('https://user:pass@supplier.example/offer'), false);
+assert.strictEqual(isSafeGenericSupplierUrl('https://supplier.example:8443/offer'), false);
+const isAnasOfferUrl = getPageFunction('isAnasOfferUrl', 'isSafeGenericSupplierUrl');
+assert.strictEqual(isAnasOfferUrl('https://anassystem.com/dotnetclients/s/4v61x4fEKBJX9q4f'), true);
+assert.strictEqual(isAnasOfferUrl('https://anas-system.com/clients/view/1688/0123456789abcdef0123456789abcdef?expires=1987654321'), true);
+
 // The trusted MedList page can request a generic capture, but supplier pages
 // receive only a data-returning bridge inside the isolated WebView.
 assert.match(java, /addWebMessageListener\(web, "MedListNativeGeneric"/);
