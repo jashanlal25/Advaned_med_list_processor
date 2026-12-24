@@ -1,0 +1,62 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const activityPath = path.join(__dirname, '..', 'app', 'src', 'main', 'java',
+  'com', 'medlist', 'nativeapp', 'MainActivity.java');
+const source = fs.readFileSync(activityPath, 'utf8');
+
+// The Python offer parser accepts basic Tehseen rows with four cells.
+// Keep native capture aligned with that contract so valid rows are not discarded.
+assert.match(source, /c\.length\s*>=\s*4/);
+assert.match(source, /c\[1\]\.textContent/);
+assert.doesNotMatch(source, /c\.length\s*>=\s*6/);
+
+// The isolated WebView must reject an off-site main-frame redirect and cap output size.
+assert.match(source, /if \(isTrustedTehseenPage\(request\.getUrl\(\)\.toString\(\)\)\) return false/);
+assert.match(source, /!isTrustedTehseenPage\(url\)/);
+assert.match(source, /html\.length\(\)\s*>\s*12\s*\*\s*1024\s*\*\s*1024/);
+console.log('Tehseen Android capture contract tests passed.');
+
+// The isolated page must use the real device viewport; 1x1 can change responsive DOM layout.
+assert.match(source, /new ViewGroup\.LayoutParams\(ViewGroup\.LayoutParams\.MATCH_PARENT, ViewGroup\.LayoutParams\.MATCH_PARENT\)/);
+assert.doesNotMatch(source, /addView\(capture, new ViewGroup\.LayoutParams\(1, 1\)\)/);
+
+assert.match(source, /stage=dom-row-detection/);
+assert.match(source, /tr\.item=/);
+assert.match(source, /tableIds=/);
+
+
+// The failed capture now reports the script, frame, resource and native request
+// paths needed to distinguish a blank page shell from a blocked data request.
+assert.match(source, /safeTehseenResourceLabel/);
+assert.match(source, /shouldInterceptRequest/);
+assert.match(source, /onReceivedHttpError/);
+assert.match(source, /onConsoleMessage/);
+assert.match(source, /getEntriesByType\('resource'\)/);
+assert.match(source, /scriptSrcs/);
+assert.match(source, /frameCount/);
+assert.match(source, /androidNetwork=/);
+
+
+// Tehseen's offer table is inside a same-origin iframe, not the outer shell.
+assert.match(source, /frame\.contentDocument/);
+assert.match(source, /d\.querySelectorAll\('tr\.item'\)/);
+assert.match(source, /frameError/);
+
+
+// Sandboxed Tehseen iframe is captured from within its own document at document start.
+assert.match(source, /addWebMessageListener\(capture, "TehseenFrameCapture"/);
+assert.match(source, /addDocumentStartJavaScript\(capture, frameScript, Collections\.singleton\("\*"\)\)/);
+assert.match(source, /window===window\.top/);
+assert.match(source, /window\['TehseenFrameCapture'\]\.postMessage/);
+assert.match(source, /!mainFrame/);
+assert.match(source, /frameUri\.getPath\(\)/);
+
+
+// Do not send the first partial render; wait for the frame to finish loading
+// and for its DOM to remain quiet before serializing the full offer table.
+assert.match(source, /loaded=document\.readyState==='complete'/);
+assert.match(source, /setTimeout\(send,2500\)/);
+assert.match(source, /new MutationObserver\(schedule\)/);
+assert.doesNotMatch(source, /new MutationObserver\(send\)/);

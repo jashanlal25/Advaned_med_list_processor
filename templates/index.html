@@ -1054,6 +1054,15 @@
                 </div>
                 <div id="fileName" class="file-name" style="display: none;"></div>
 
+                <div id="vendorLinkImport" style="display:none; margin:14px 0; padding:14px; border:1px solid var(--border-color); border-radius:10px; background:var(--input-bg);">
+                    <label for="vendorOfferUrl" style="display:block; margin-bottom:8px; color:var(--text-primary); font-weight:600;">🔗 Import vendor list from link</label>
+                    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                        <input type="url" id="vendorOfferUrl" placeholder="Paste offer list link" autocomplete="off" inputmode="url" style="flex:1; min-width:0; padding:11px; border:1px solid var(--border-color); border-radius:7px; background:var(--bg-card); color:var(--text-primary);">
+                        <button type="button" id="fetchVendorLinkBtn" style="padding:10px 14px; background:linear-gradient(135deg,#198754,#146c43); color:#fff; border:0; border-radius:7px; font-weight:600; cursor:pointer;">Fetch &amp; Save</button>
+                    </div>
+                    <div id="vendorLinkStatus" role="status" aria-live="polite" style="display:none; margin-top:8px; font-size:13px;"></div>
+                </div>
+
                 <div style="text-align: center; margin: 10px 0;">
                     <button type="button" id="pasteToggleBtn" onclick="togglePasteArea()" style="padding:8px 16px; background:linear-gradient(135deg,#6f42c1,#5a32a3); color:white; border:none; border-radius:6px; font-size:13px; cursor:pointer;">📋 Paste Text</button>
                     <span id="pasteRowCount" style="display:none; margin-left:10px; font-size:13px; color:var(--text-secondary); font-weight:600;"></span>
@@ -1154,6 +1163,11 @@
         const processBtn = document.getElementById('processBtn');
         const fileCounter = document.getElementById('fileCounter');
         const pasteArea = document.getElementById('pasteArea');
+        const vendorLinkImport = document.getElementById('vendorLinkImport');
+        const vendorOfferUrl = document.getElementById('vendorOfferUrl');
+        const fetchVendorLinkBtn = document.getElementById('fetchVendorLinkBtn');
+        const vendorLinkStatus = document.getElementById('vendorLinkStatus');
+
 
         // ---------------- Persistent 3-file Index batch (IndexedDB) ----------------
         // Manual and WhatsApp-shared files live in ONE batch, max 3, persisted
@@ -1384,6 +1398,127 @@
             }
         });
 
+        // Link importing is intentionally available only inside the installed PWA.
+        if (standaloneMode && vendorLinkImport) {
+            vendorLinkImport.style.display = 'block';
+        }
+
+        function setVendorLinkStatus(message, isError) {
+            vendorLinkStatus.textContent = message;
+            vendorLinkStatus.style.display = message ? 'block' : 'none';
+            vendorLinkStatus.style.color = isError ? '#dc3545' : '#198754';
+        }
+
+        // Tehseen returns HTTP 403 to the Vercel fetcher. The Android app
+        // captures its rendered medicine table locally through the native bridge.
+        const tehseenPending = new Map();
+        let tehseenSequence = 0;
+        const tehseenBridge = window.MedListNativeTehseen;
+        if (tehseenBridge && typeof tehseenBridge.postMessage === 'function') {
+            tehseenBridge.onmessage = function (event) {
+                let data;
+                try { data = JSON.parse(event.data); } catch (_) { return; }
+                const pending = tehseenPending.get(data.id);
+                if (!pending) return;
+                clearTimeout(pending.timer);
+                tehseenPending.delete(data.id);
+                if (data.error) pending.reject(new Error(data.error));
+                else if (typeof data.html === 'string' && Number(data.count) > 0)
+                    pending.resolve({html: data.html, count: Number(data.count)});
+                else pending.reject(new Error('Tehseen returned no medicine rows.'));
+            };
+        }
+        function isTehseenOfferUrl(raw) {
+            try {
+                const u = new URL(raw);
+                return u.protocol === 'https:' &&
+                    ['tehseentraders.com', 'www.tehseentraders.com'].includes(u.hostname.toLowerCase()) &&
+                    u.pathname === '/offer-upload/index.php' && !u.username && !u.password &&
+                    (!u.port || u.port === '443');
+            } catch (_) { return false; }
+        }
+        function captureTehseenOffer(raw) {
+            if (!isTehseenOfferUrl(raw)) return Promise.reject(new Error('Enter a valid secure Tehseen offer-upload link.'));
+            if (!tehseenBridge || typeof tehseenBridge.postMessage !== 'function')
+                return Promise.reject(new Error('Tehseen direct import requires the updated MedList Android app.'));
+            return new Promise((resolve, reject) => {
+                const id = 'tehseen-' + Date.now() + '-' + (++tehseenSequence);
+                const timer = setTimeout(() => {
+                    tehseenPending.delete(id);
+                    reject(new Error('Tehseen did not return its medicine table. Open the offer link in Chrome to confirm it is available, then retry.'));
+                }, 60000);
+                tehseenPending.set(id, {resolve, reject, timer});
+                try { tehseenBridge.postMessage(JSON.stringify({action:'capture', id, url:raw})); }
+                catch (_) {
+                    clearTimeout(timer); tehseenPending.delete(id);
+                    reject(new Error('Could not start Tehseen capture. Close and reopen MedList, then retry.'));
+                }
+            });
+        }
+
+        async function fetchAndSaveVendorLink() {
+            if (!standaloneMode || !window.SharedStore) return;
+            const url = vendorOfferUrl.value.trim();
+            if (!url) {
+                setVendorLinkStatus('Paste a Tehseen Traders or Anas System offer link first.', true);
+                return;
+            }
+            fetchVendorLinkBtn.disabled = true;
+            fetchVendorLinkBtn.textContent = 'Fetching…';
+            try {
+                let file;
+                let capturedRowCount = 0;
+                if (isTehseenOfferUrl(url)) {
+                    setVendorLinkStatus('Opening Tehseen on this device and reading its medicine rows…', false);
+                    const captured = await captureTehseenOffer(url);
+                    if (!captured.html || !captured.count) throw new Error('No medicine rows were captured from Tehseen.');
+                    capturedRowCount = captured.count;
+                    file = new File([captured.html], 'TEHSEEN_OFFER_' + Date.now() + '.HTM',
+                        {type:'text/html', lastModified:Date.now()});
+                } else {
+                    setVendorLinkStatus('Downloading and checking the Anas System offer…', false);
+                    const response = await fetch('/fetch-vendor-link', {
+                        method: 'POST', headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({url: url}), cache: 'no-store'
+                    });
+                    if (!response.ok) {
+                        let message = 'Could not fetch this vendor link.';
+                        try { const data = await response.json(); if (data && data.error) message = data.error; } catch (_) {}
+                        throw new Error(message);
+                    }
+                    const blob = await response.blob();
+                    if (!blob.size) throw new Error('The supplier returned an empty offer page.');
+                    const filename = response.headers.get('X-MedList-Filename') || 'ANAS_OFFER.HTM';
+                    capturedRowCount = Number(response.headers.get('X-MedList-Row-Count') || 0);
+                    if (!Number.isInteger(capturedRowCount) || capturedRowCount < 1)
+                        throw new Error('The supplier file was downloaded, but no medicine-row count was returned. Please retry.');
+                    file = new File([blob], filename, {type:'text/html', lastModified:0});
+                }
+                const saved = await addFileToIndexBatch(file);
+                if (!saved) throw new Error('The six-file batch is full. Remove a file before importing another offer.');
+                vendorOfferUrl.value = '';
+                const vendorLabel = isTehseenOfferUrl(url) ? 'Tehseen' : 'ANAS';
+                setVendorLinkStatus(
+                    capturedRowCount
+                        ? 'Captured ' + capturedRowCount + ' ' + vendorLabel + ' medicine rows and saved the offer in Files ready. You can now press Process.'
+                        : 'Offer saved in Files ready. You can now press Process.',
+                    false
+                );
+            } catch (error) {
+                setVendorLinkStatus(error && error.message ? error.message : 'Could not import this vendor link.', true);
+            } finally {
+                fetchVendorLinkBtn.disabled = false;
+                fetchVendorLinkBtn.textContent = 'Fetch & Save';
+            }
+        }
+
+        if (fetchVendorLinkBtn) {
+            fetchVendorLinkBtn.addEventListener('click', fetchAndSaveVendorLink);
+            vendorOfferUrl.addEventListener('keydown', function (event) {
+                if (event.key === 'Enter') fetchAndSaveVendorLink();
+            });
+        }
+
         // Handle file selection
         // ADD a new file to the persistent batch. Only used for genuinely NEW
         // files (manual selection / WhatsApp adoption via the chooser) — never
@@ -1402,7 +1537,7 @@
             });
             if (duplicate) {
                 refreshBatch();
-                return;
+                return true;
             }
 
             const ext = (file.name.match(/\.[a-z0-9]+$/i) || [''])[0].toLowerCase();
@@ -1412,8 +1547,10 @@
                 errorMessage.textContent = 'Maximum 6 files in this batch. Remove one before adding another.';
                 errorMessage.classList.add('show');
                 SharedStore.deleteFile(rec.id);
+                return false;
             } else {
                 refreshBatch();
+                return true;
             }
         }
 
