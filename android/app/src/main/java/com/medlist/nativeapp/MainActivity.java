@@ -381,6 +381,7 @@ public final class MainActivity extends Activity {
             final Handler handler = new Handler(Looper.getMainLooper());
             final Map<String, String> documents = new LinkedHashMap<>();
             final Map<String, Integer> rowCounts = new LinkedHashMap<>();
+            final int[] totalHtmlChars = {0};
             final boolean[] finished = {false};
             final boolean[] pageFinished = {false};
             final Runnable[] finishLater = new Runnable[1];
@@ -473,6 +474,16 @@ public final class MainActivity extends Activity {
                                 !originHost.equals(pageHost) || frameKey.isEmpty() ||
                                 count <= 0 || html.isEmpty() || html.length() > 12 * 1024 * 1024)
                                 return;
+                            String previousHtml = documents.get(frameKey);
+                            int projectedTotal = totalHtmlChars[0] - (previousHtml == null ? 0 : previousHtml.length()) + html.length();
+                            if (projectedTotal > 12 * 1024 * 1024 ||
+                                (previousHtml == null && documents.size() >= 64)) {
+                                sendTehseenError(reply, requestId,
+                                    "The supplier page exceeds the capture limit (12 MB or 64 frame documents).");
+                                cleanup.run();
+                                return;
+                            }
+                            totalHtmlChars[0] = projectedTotal;
                             documents.put(frameKey, html);
                             rowCounts.put(frameKey, count);
                             handler.removeCallbacks(finishCapture);
