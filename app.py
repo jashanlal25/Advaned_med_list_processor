@@ -358,6 +358,11 @@ def build_import_diagnostics(html_content, results):
     """Summarize what the HTML importer inspected without changing its output."""
     from medicine_html_extractor import extract_generic_medicine_rows
     soup = BeautifulSoup(html_content or "", "html.parser")
+    try:
+        from encoded_rows import decode_item_rows
+        decode_item_rows(soup)
+    except Exception:
+        pass
     tables = soup.find_all("table")
     table_signatures = [str(table) for table in tables]
     generic_rows, generic_stats = extract_generic_medicine_rows(html_content)
