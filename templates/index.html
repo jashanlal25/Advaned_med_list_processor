@@ -2030,6 +2030,7 @@
                     </div>
                     ${diagnostics && Number(diagnostics.tables_seen || 0) > 0 ? `<div style="margin: 10px 0; padding: 10px 12px; border-radius: 8px; background: var(--input-bg); color: var(--text-secondary); font-size: 12px;">
                         Import check: ${Number(diagnostics.tables_seen || 0)} tables · ${Number(diagnostics.frame_documents_captured || 0)} frame documents · ${Number(diagnostics.rows_extracted || 0)} rows extracted · ${Number(diagnostics.generic_rows_detected || 0)} generic rows · ${Number(diagnostics.generic_rows_rejected || 0)} generic rows skipped · ${Number(diagnostics.duplicate_tables || 0)} duplicate tables · ${Number(diagnostics.repeated_row_signatures || 0)} repeated row signatures
+                        ${Number(diagnostics.generic_rows_rejected || 0) > 0 ? `<div style="margin-top:4px;">Skipped: ${Number((diagnostics.generic_rejection_reasons || {}).no_medicine_name_column || 0)} rows without a medicine-name column; ${Number((diagnostics.generic_rejection_reasons || {}).row_not_medicine || 0)} rows that did not match a medicine row.</div>` : ''}
                     </div>` : ''}
                     <div class="stats">
                         <div class="stat-item">
