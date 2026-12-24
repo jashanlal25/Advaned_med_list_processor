@@ -43,3 +43,12 @@ assert.match(source, /androidNetwork=/);
 assert.match(source, /frame\.contentDocument/);
 assert.match(source, /d\.querySelectorAll\('tr\.item'\)/);
 assert.match(source, /frameError/);
+
+
+// Sandboxed Tehseen iframe is captured from within its own document at document start.
+assert.match(source, /addWebMessageListener\(capture, "TehseenFrameCapture"/);
+assert.match(source, /addDocumentStartJavaScript\(capture, frameScript, Collections\.singleton\("\*"\)\)/);
+assert.match(source, /window===window\.top/);
+assert.match(source, /TehseenFrameCapture\.postMessage/);
+assert.match(source, /!mainFrame/);
+assert.match(source, /frameUri\.getPath\(\)/);
