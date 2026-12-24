@@ -67,7 +67,7 @@ assert.match(java, /document\.querySelectorAll\('iframe,frame'\)/);
 assert.doesNotMatch(java, /if\(window===window\.top\)Array\.from\(document\.querySelectorAll\('iframe,frame'\)\)/);
 assert.match(java, /f\.contentDocument/);
 assert.match(java, /var scanChildren=function/);
-assert.match(java, /scanChildren\(d,childKey\)/);
+assert.match(java, /scanChildren\(d,childKey,visited\)/);
 assert.match(java, /new WeakSet\(\)/);
 assert.match(java, /location\.protocol==='about:'/);
 assert.match(java, /document\.documentElement\.outerHTML/);
