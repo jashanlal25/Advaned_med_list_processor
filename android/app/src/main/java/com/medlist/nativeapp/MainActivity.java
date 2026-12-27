@@ -369,7 +369,6 @@ public final class MainActivity extends Activity {
             final List<String> networkSignals = Collections.synchronizedList(new ArrayList<>());
             final boolean[] finished = {false};
             final boolean[] topDone = {false};
-            final int[] receivedBytes = {0};
             final Runnable[] finish = new Runnable[1];
             final Runnable cleanup = () -> {
                 if (finished[0]) return;
@@ -499,10 +498,11 @@ public final class MainActivity extends Activity {
 
             String captureScript = "(function(){try{"
                 + "var session=" + JSONObject.quote(captureId) + ";"
-                + "var started=Date.now(),lastChange=Date.now(),lastSent='',lastResourceCount=0,snapshots=0,topDone=false;"
+                + "var started=Date.now(),lastChange=Date.now(),lastSent='',lastResourceCount=0,snapshots=0,topDone=false,loadedFrames=new WeakSet();"
                 + "var top=window===window.top,frameId='frame-'+Math.random().toString(36).slice(2)+Date.now().toString(36);"
                 + "if(location.protocol!=='https:')return;"
                 + "var schedule=function(){lastChange=Date.now();};"
+                + "document.addEventListener('load',function(e){if(e.target&&(e.target.tagName==='IFRAME'||e.target.tagName==='FRAME'))loadedFrames.add(e.target);schedule();},true);"
                 + "var observer=new MutationObserver(schedule);"
                 + "if(document.documentElement)observer.observe(document.documentElement,{subtree:true,childList:true,attributes:true,characterData:true});"
                 + "var send=function(){try{var root=document.documentElement,body=document.body;if(!root||!body)return;"
@@ -524,12 +524,14 @@ public final class MainActivity extends Activity {
                 + "var resources=performance.getEntriesByType('resource'),resourceCount=resources.length;"
                 + "if(resourceCount!==lastResourceCount){lastResourceCount=resourceCount;lastChange=Date.now();}"
                 + "if(Date.now()-lastChange>1800)send();"
-                + "if(top&&document.readyState==='complete'&&!topDone&&Date.now()-started>10000&&Date.now()-lastChange>6500){"
+                + "var frames=Array.from(document.querySelectorAll('iframe,frame'));var allFramesLoaded=frames.every(function(f){try{return loadedFrames.has(f)||(f.contentDocument&&f.contentDocument.readyState==='complete');}catch(e){return loadedFrames.has(f);}});"
+                + "if(top&&document.readyState==='complete'&&!topDone&&Date.now()-started>10000&&Date.now()-lastChange>6500&&(allFramesLoaded||Date.now()-started>30000)){"
                 + "topDone=true;window.SupplierCapture.postMessage(JSON.stringify({kind:'done',id:session}));}"
                 + "}}catch(e){}};"
                 + "window.addEventListener('load',schedule,{once:true});"
                 + "document.addEventListener('DOMContentLoaded',schedule,{once:true});"
                 + "window.addEventListener('pageshow',schedule,{once:true});"
+                + "window.__medListCaptureForce=function(){try{lastChange=0;send();if(top&&!topDone){topDone=true;window.SupplierCapture.postMessage(JSON.stringify({kind:'done',id:session}));}}catch(e){}};"
                 + "window.addEventListener('beforeunload',function(){try{observer.disconnect();}catch(e){}});"
                 + "setInterval(tick,500);tick();"
                 + "}catch(e){}})();";
@@ -577,8 +579,10 @@ public final class MainActivity extends Activity {
                         doc.put("mainFrame", mainFrame);
                         synchronized (documents) {
                             documents.put(frameId, doc);
-                            receivedBytes[0] += html.length();
-                            if (receivedBytes[0] > 9 * 1024 * 1024) {
+                            int currentBytes = 0;
+                            for (JSONObject saved : documents.values())
+                                currentBytes += saved.optString("html", "").length();
+                            if (currentBytes > 9 * 1024 * 1024) {
                                 sendTehseenError(reply, captureId, "Supplier HTML archive exceeds the 9 MB source limit.");
                                 cleanup.run();
                                 return;
