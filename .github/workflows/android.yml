@@ -1,7 +1,7 @@
 name: Android APK
 on:
   push:
-    paths: ['android/**', '.github/workflows/android.yml', 'app.py', 'supplier_showcase.py', 'tests/test_supplier_showcase.py']
+    paths: ['android/**', '.github/workflows/android.yml', 'app.py', 'search_medicines.py', 'medicine_html_extractor.py', 'supplier_showcase.py', 'tests/test_supplier_showcase.py', 'tests/test_generic_medicine_extractor.py']
   pull_request:
     paths: ['android/**', '.github/workflows/android.yml', 'app.py', 'supplier_showcase.py', 'tests/test_supplier_showcase.py']
   workflow_dispatch:
