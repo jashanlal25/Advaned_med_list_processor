@@ -1456,11 +1456,72 @@
             });
         }
 
+        // Universal native capture for other HTTPS supplier sites. The
+        // isolated Android WebView returns page and iframe HTML as inert data.
+        const supplierCapturePending = new Map();
+        let supplierCaptureSequence = 0;
+        const supplierCaptureBridge = window.MedListNativeCapture;
+        if (supplierCaptureBridge && typeof supplierCaptureBridge.postMessage === 'function') {
+            supplierCaptureBridge.onmessage = function (event) {
+                let data;
+                try { data = JSON.parse(event.data); } catch (_) { return; }
+                const pending = supplierCapturePending.get(data.id);
+                if (!pending) return;
+                clearTimeout(pending.timer);
+                supplierCapturePending.delete(data.id);
+                if (data.error) pending.reject(new Error(data.error));
+                else if (typeof data.html === 'string' && Number(data.count) > 0)
+                    pending.resolve({html:data.html, count:Number(data.count), diagnostics:data.diagnostics || {}});
+                else pending.reject(new Error('No medicine rows were found in the supplier documents.'));
+            };
+        }
+
+        function isAnasSystemOfferUrl(raw) {
+            try {
+                const u = new URL(raw);
+                if (u.protocol !== 'https:' || u.username || u.password || u.hash ||
+                    (u.port && u.port !== '443')) return false;
+                if (u.hostname.toLowerCase() === 'anassystem.com')
+                    return /^\\/dotnetclients\\/s\\/[A-Za-z0-9_-]{8,128}$/.test(u.pathname) && !u.search;
+                if (u.hostname.toLowerCase() === 'anas-system.com')
+                    return /^\\/clients\\/view\\/[0-9]{1,20}\\/[A-Fa-f0-9]{32}$/.test(u.pathname) &&
+                        /^\\?expires=[0-9]{1,12}$/.test(u.search);
+                return false;
+            } catch (_) { return false; }
+        }
+
+        function captureGenericSupplier(raw) {
+            let url;
+            try { url = new URL(raw); } catch (_) {
+                return Promise.reject(new Error('Enter a valid supplier HTTPS offer link.'));
+            }
+            if (url.protocol !== 'https:' || !url.hostname || url.username || url.password ||
+                url.hash || (url.port && url.port !== '443')) {
+                return Promise.reject(new Error('Supplier capture accepts public HTTPS links only.'));
+            }
+            if (!supplierCaptureBridge || typeof supplierCaptureBridge.postMessage !== 'function')
+                return Promise.reject(new Error('Generic supplier capture requires the Med List Trial Android app.'));
+            return new Promise((resolve, reject) => {
+                const id = 'supplier-' + Date.now() + '-' + (++supplierCaptureSequence);
+                const timer = setTimeout(() => {
+                    supplierCapturePending.delete(id);
+                    reject(new Error('Supplier page capture timed out while waiting for dynamic content or iframe documents.'));
+                }, 75000);
+                supplierCapturePending.set(id, {resolve, reject, timer});
+                try { supplierCaptureBridge.postMessage(JSON.stringify({action:'capture', id, url:url.href})); }
+                catch (_) {
+                    clearTimeout(timer);
+                    supplierCapturePending.delete(id);
+                    reject(new Error('Could not start supplier capture. Close and reopen Med List Trial, then retry.'));
+                }
+            });
+        }
+
         async function fetchAndSaveVendorLink() {
             if (!standaloneMode || !window.SharedStore) return;
             const url = vendorOfferUrl.value.trim();
             if (!url) {
-                setVendorLinkStatus('Paste a Tehseen Traders or Anas System offer link first.', true);
+                setVendorLinkStatus('Paste a supplier HTTPS offer link first.', true);
                 return;
             }
             fetchVendorLinkBtn.disabled = true;
@@ -1468,14 +1529,18 @@
             try {
                 let file;
                 let capturedRowCount = 0;
+                let captureDiagnostics = null;
+                let vendorLabel = 'Supplier';
                 if (isTehseenOfferUrl(url)) {
+                    vendorLabel = 'Tehseen';
                     setVendorLinkStatus('Opening Tehseen on this device and reading its medicine rows…', false);
                     const captured = await captureTehseenOffer(url);
                     if (!captured.html || !captured.count) throw new Error('No medicine rows were captured from Tehseen.');
                     capturedRowCount = captured.count;
                     file = new File([captured.html], 'TEHSEEN_OFFER_' + Date.now() + '.HTM',
                         {type:'text/html', lastModified:Date.now()});
-                } else {
+                } else if (isAnasSystemOfferUrl(url)) {
+                    vendorLabel = 'Anas System';
                     setVendorLinkStatus('Downloading and checking the Anas System offer…', false);
                     const response = await fetch('/fetch-vendor-link', {
                         method: 'POST', headers: {'Content-Type': 'application/json'},
@@ -1493,19 +1558,37 @@
                     if (!Number.isInteger(capturedRowCount) || capturedRowCount < 1)
                         throw new Error('The supplier file was downloaded, but no medicine-row count was returned. Please retry.');
                     file = new File([blob], filename, {type:'text/html', lastModified:0});
+                } else {
+                    const supplierHost = new URL(url).hostname.toLowerCase();
+                    vendorLabel = supplierHost;
+                    setVendorLinkStatus('Opening ' + supplierHost + ' in the isolated capture engine. Waiting for the page and relevant frames to finish loading…', false);
+                    const captured = await captureGenericSupplier(url);
+                    if (!captured.html || !captured.count)
+                        throw new Error('The supplier page was captured, but no medicine rows were detected.');
+                    capturedRowCount = captured.count;
+                    captureDiagnostics = captured.diagnostics || {};
+                    const safeHost = supplierHost.replace(/[^a-z0-9.-]/g, '_').slice(0, 80);
+                    file = new File([captured.html], 'SUPPLIER_' + safeHost + '_' + Date.now() + '.HTM',
+                        {type:'text/html', lastModified:Date.now()});
                 }
                 const saved = await addFileToIndexBatch(file);
                 if (!saved) throw new Error('The six-file batch is full. Remove a file before importing another offer.');
                 vendorOfferUrl.value = '';
-                const vendorLabel = isTehseenOfferUrl(url) ? 'Tehseen' : 'ANAS';
+                let detail = '';
+                if (captureDiagnostics) {
+                    detail = ' (' + (captureDiagnostics.documents || 0) + ' documents, ' +
+                        (captureDiagnostics.iframeDocuments || 0) + ' iframe documents, ' +
+                        (captureDiagnostics.tables || 0) + ' tables found)';
+                }
                 setVendorLinkStatus(
                     capturedRowCount
-                        ? 'Captured ' + capturedRowCount + ' ' + vendorLabel + ' medicine rows and saved the offer in Files ready. You can now press Process.'
+                        ? 'Captured ' + capturedRowCount + ' ' + vendorLabel + ' medicine rows' + detail +
+                          ' and saved the complete HTML archive in Files ready. You can now press Process.'
                         : 'Offer saved in Files ready. You can now press Process.',
                     false
                 );
             } catch (error) {
-                setVendorLinkStatus(error && error.message ? error.message : 'Could not import this vendor link.', true);
+                setVendorLinkStatus(error && error.message ? error.message : 'Could not import this supplier link.', true);
             } finally {
                 fetchVendorLinkBtn.disabled = false;
                 fetchVendorLinkBtn.textContent = 'Fetch & Save';
