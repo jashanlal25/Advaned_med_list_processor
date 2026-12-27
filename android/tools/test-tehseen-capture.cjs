@@ -60,3 +60,17 @@ assert.match(source, /loaded=document\.readyState==='complete'/);
 assert.match(source, /setTimeout\(send,2500\)/);
 assert.match(source, /new MutationObserver\(schedule\)/);
 assert.doesNotMatch(source, /new MutationObserver\(send\)/);
+
+
+// The legacy live website posts every unknown supplier host to its old
+// /fetch-vendor-link endpoint. The APK must intercept that request natively,
+// so a production website deployment is not required for generic extraction.
+assert.match(source, /addWebMessageListener\(web, "MedListNativeFetch"/);
+assert.match(source, /genericFetchBridge/);
+assert.match(source, /window\.fetch=function\(input,init\)/);
+assert.match(source, /fetch-vendor-link/);
+assert.match(source, /bridge\.postMessage\(JSON\.stringify\(\{action:'capture'/);
+assert.match(source, /X-MedList-Row-Count/);
+assert.match(source, /SUPPLIER_\+safe/);
+assert.match(source, /h==='tehseentraders\.com'.*anassystem\.com/s);
+console.log('Legacy website generic supplier bridge contract tests passed.');
