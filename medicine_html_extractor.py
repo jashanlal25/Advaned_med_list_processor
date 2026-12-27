@@ -99,10 +99,24 @@ def _row_record(row, cells, indexes, name_index):
     # A code alone is not enough to accept a row as a medicine offer.
     if not any(values[kind] for kind in ("discount", "tp", "bonus", "tax")):
         return None
-    return {
-        "name": name, "discount": values["discount"], "code": values["code"],
+    article = row.find_parent("article", class_="medlist-document")
+    source_supplier = article.get("data-medlist-supplier", "") if article else ""
+    source_url = article.get("data-medlist-source-url", "") if article else ""
+    raw_values = {
+        "name": name, "code": values["code"], "discount": values["discount"],
         "tp": values["tp"], "bonus": values["bonus"], "tax": values["tax"],
-        "raw_data": str(row),
+    }
+    normalized = {
+        "name": " ".join(name.split()).title(),
+        "code": " ".join(values["code"].split()),
+        "discount": " ".join(values["discount"].split()),
+        "tp": " ".join(values["tp"].split()),
+        "bonus": " ".join(values["bonus"].split()),
+        "tax": " ".join(values["tax"].split()),
+    }
+    return {
+        **normalized, "raw_values": raw_values, "supplier": source_supplier,
+        "source_url": source_url, "raw_data": str(row),
     }
 
 def deduplicate_html_tables(html):
@@ -127,11 +141,13 @@ def extract_generic_medicine_rows(html):
     diagnostics = {
         "tables_seen": len(soup.find_all("table")), "tables_used": 0,
         "duplicate_tables": 0, "duplicate_rows_skipped": 0,
-        "rows_seen": 0, "rows_extracted": 0, "rows_rejected": 0,
-        "rejected_reasons": {"no_medicine_name_column": 0, "row_not_medicine": 0},
+        "rows_seen": 0, "rows_extracted": 0, "valid_rows": 0, "rows_rejected": 0,
+        "duplicate_rows_skipped": 0,
+        "rejected_reasons": {"no_medicine_name_column": 0, "row_not_medicine": 0, "duplicate_row": 0},
         "strategy": "generic-table-fallback",
     }
     seen_tables = set()
+    seen_records = set()
     for table in soup.find_all("table"):
         rows = table.find_all("tr")
         if not rows:
@@ -197,9 +213,54 @@ def extract_generic_medicine_rows(html):
                 diagnostics["rows_rejected"] += 1
                 diagnostics["rejected_reasons"]["row_not_medicine"] += 1
                 continue
+            record_key = (record["name"].casefold(), record["code"].casefold())
+            if record_key in seen_records:
+                diagnostics["duplicate_rows_skipped"] += 1
+                diagnostics["rejected_reasons"]["duplicate_row"] += 1
+                continue
+            seen_records.add(record_key)
             records.append(record)
+            diagnostics["valid_rows"] += 1
             used = True
         if used:
             diagnostics["tables_used"] += 1
     diagnostics["rows_extracted"] = len(records)
     return records, diagnostics
+
+
+def collect_import_diagnostics(html, results=None):
+    """Combine native archive, known-format and generic-parser diagnostics."""
+    soup = BeautifulSoup(html or "", "html.parser")
+    generic_rows, generic = extract_generic_medicine_rows(html)
+    documents = soup.find_all("article", class_="medlist-document")
+    if not documents:
+        document_count = 1 if (html or "").strip() else 0
+        iframe_documents = 0
+    else:
+        document_count = len(documents)
+        iframe_documents = sum(
+            1 for item in documents
+            if item.get("data-medlist-main-frame", "false").lower() != "true"
+        )
+    known_rows = soup.find_all("tr", class_="item") + soup.find_all("tr", class_="item-row")
+    all_rows = soup.find_all("tr")
+    parsed_count = len(results) if results is not None else len(known_rows) + len(generic_rows)
+    diagnostics = {
+        "documents": document_count,
+        "iframe_documents": iframe_documents,
+        "tables_seen": len(soup.find_all("table")),
+        "tables_used": generic.get("tables_used", 0),
+        "rows_seen": len(all_rows),
+        "known_format_rows": len(known_rows),
+        "generic_rows": len(generic_rows),
+        "valid_rows": parsed_count,
+        "duplicate_rows_skipped": generic.get("duplicate_rows_skipped", 0),
+        "duplicate_tables": generic.get("duplicate_tables", 0),
+        "rows_rejected": generic.get("rows_rejected", 0),
+        "rejected_reasons": generic.get("rejected_reasons", {}),
+        "suppliers": sorted({
+            item.get("data-medlist-supplier", "")
+            for item in documents if item.get("data-medlist-supplier")
+        }),
+    }
+    return diagnostics
