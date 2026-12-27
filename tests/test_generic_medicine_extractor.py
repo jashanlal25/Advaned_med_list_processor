@@ -1,4 +1,4 @@
-"""Tests for conservative generic supplier-table extraction."""
+"""Tests for conservative generic supplier-table extraction and searcher compatibility."""
 import os
 import tempfile
 import unittest
