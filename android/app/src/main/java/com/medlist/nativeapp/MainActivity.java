@@ -311,7 +311,7 @@ public final class MainActivity extends Activity {
             host.equalsIgnoreCase("localhost") || host.endsWith(".local") ||
             host.endsWith(".internal") || host.endsWith(".test") ||
             host.matches("(?i)^[0-9.]+$") || host.contains(":")) return false;
-        for (String label : host.split("\\\\.")) {
+        for (String label : host.split("\\.")) {
             if (label.isEmpty() || label.length() > 63 ||
                 !label.matches("(?i)[a-z0-9](?:[a-z0-9-]*[a-z0-9])?")) return false;
         }
@@ -444,7 +444,7 @@ public final class MainActivity extends Activity {
                         archive.append("<article class=\"medlist-document\" data-medlist-source-url=\"")
                             .append(sourceUrl).append("\" data-medlist-title=\"").append(title)
                             .append("\" data-medlist-frame-id=\"").append(frameId)
-                            .append("\" data-medlist-supplier=\"").append(htmlAttribute(supplierRoot)).append("\">")
+                            .append("\" data-medlist-main-frame=\"").append(doc.optBoolean("mainFrame") ? "true" : "false")\n                            .append("\" data-medlist-supplier=\"").append(htmlAttribute(supplierRoot)).append("\">")
                             .append("<script type=\"application/x-medlist-source\" data-encoding=\"base64\">")
                             .append(encoded).append("</script>")
                             .append("<div class=\"medlist-parsed-body\">").append(bodyHtml).append("</div>")
@@ -511,7 +511,7 @@ public final class MainActivity extends Activity {
                 + "var tables=Array.from(document.querySelectorAll('table')),rows=Array.from(document.querySelectorAll('tr'));"
                 + "var medicineRows=rows.filter(function(r){var c=r.querySelectorAll('td,th'),t=(r.innerText||r.textContent||'').trim();"
                 + "return r.classList.contains('item')||r.classList.contains('item-row')||"
-                + "(c.length>=2&&/[A-Za-z]{3}/.test(t)&&(/%|\\\\b\\\\d+\\\\s*\\\\+\\\\s*\\\\d+\\\\b|\\\\b(?:rs|pkr|tp)\\\\b/i.test(t)||c.length>=3));}).length;"
+                + "(c.length>=2&&/[A-Za-z]{3}/.test(t)&&(/%|\\b\\d+\\s*\\+\\s*\\d+\\b|\\b(?:rs|pkr|tp)\\b/i.test(t)||c.length>=3));}).length;"
                 + "var evidence=tables.length>0||/medicine|product|discount|offer|pharma|drug|stock/i.test(text);"
                 + "if(!top&&!evidence)return;"
                 + "var u=new URL(location.href);var safeUrl=u.origin+u.pathname;"
