@@ -2,13 +2,16 @@ plugins { id 'com.android.application' }
 android {
     namespace 'com.medlist.nativeapp'
     compileSdk 35
+    buildFeatures {
+        buildConfig true
+    }
     defaultConfig {
         // Dedicated test package: installs beside the existing MedList app.
         applicationId 'com.medlist.nativeapp.test'
         minSdk 26
         targetSdk 35
-        versionCode 15
-        versionName '1.5.9-test'
+        versionCode 16
+        versionName '1.5.10-test'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

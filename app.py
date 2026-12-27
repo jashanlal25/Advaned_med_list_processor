@@ -158,6 +158,8 @@ def process_htm_content(html_content, decrease_value=1, stock_format=False, new_
     Each result also carries the extra fields needed by the new-format generator:
     code, tp, bonus, tax. Tax defaults to '0.00' when the input does not carry it.
     """
+    from medicine_html_extractor import deduplicate_html_tables
+    html_content, _duplicate_tables = deduplicate_html_tables(html_content)
     soup = BeautifulSoup(html_content, "html.parser")
     results = []
 
@@ -320,7 +322,77 @@ def process_htm_content(html_content, decrease_value=1, stock_format=False, new_
                     'tax': _fmt_tp(tax_text) or "0.00",
                 })
 
+    # Add generic rows from other tables as well. The shared extractor skips
+    # the known item/item-row classes, so established rows are not reprocessed.
+    from medicine_html_extractor import extract_generic_medicine_rows
+    generic_rows, _diagnostics = extract_generic_medicine_rows(html_content)
+    for row in generic_rows:
+        original_discount = row.get('discount') or '0.00%'
+        discount_rate = original_discount
+        match = re.search(r'^(\s*-?\d+(?:\.\d+)?)\s*%', original_discount)
+        if row.get('discount') and match and not re.search(r'\d\s*NET\b', row.get('bonus', ''), re.IGNORECASE):
+            try:
+                rate = float(match.group(1)) - decrease_value
+                after_percent = original_discount[match.end():].strip()
+                original_mark = after_percent if len(after_percent) == 1 and after_percent in '.,;:' else ''
+                if discount_end_mark == 'keep':
+                    ending = original_mark
+                elif discount_end_mark == '':
+                    ending = ''
+                else:
+                    ending = discount_end_mark
+                discount_rate = f"{rate:.2f}%{ending}"
+            except ValueError:
+                pass
+        results.append({
+            'name': row['name'].title(),
+            'discount': discount_rate,
+            'code': row.get('code', ''),
+            'tp': _fmt_tp(row.get('tp', '')),
+            'bonus': row.get('bonus', ''),
+            'tax': _fmt_tp(row.get('tax', '')) or '0.00',
+            'raw_data': row.get('raw_data', ''),
+        })
+
     return results
+
+def build_import_diagnostics(html_content, results):
+    """Summarize what the HTML importer inspected without changing its output."""
+    from medicine_html_extractor import extract_generic_medicine_rows
+    soup = BeautifulSoup(html_content or "", "html.parser")
+    try:
+        from encoded_rows import decode_item_rows
+        decode_item_rows(soup)
+    except Exception:
+        pass
+    tables = soup.find_all("table")
+    table_signatures = [str(table) for table in tables]
+    generic_rows, generic_stats = extract_generic_medicine_rows(html_content)
+    known_rows = soup.find_all("tr", class_="item") + soup.find_all("tr", class_="item-row")
+    row_keys = [
+        (str(item.get("name", "")).strip().casefold(),
+         str(item.get("code", "")).strip().casefold(),
+         str(item.get("discount", "")).strip().casefold(),
+         str(item.get("tp", "")).strip().casefold(),
+         str(item.get("bonus", "")).strip().casefold(),
+         str(item.get("tax", "")).strip().casefold())
+        for item in results
+    ]
+    return {
+        "tables_seen": len(tables),
+        "duplicate_tables": len(table_signatures) - len(set(table_signatures)),
+        "frames_seen": len(soup.find_all(["iframe", "frame"])),
+        "documents_captured": (html_content or "").count("<!-- captured supplier document -->"),
+        "table_rows_seen": len(soup.find_all("tr")),
+        "known_format_rows": len(known_rows),
+        "generic_rows_detected": len(generic_rows),
+        "generic_rows_rejected": generic_stats["rows_rejected"],
+        "generic_rejection_reasons": generic_stats["rejected_reasons"],
+        "rows_extracted": len(results),
+        "repeated_row_signatures": len(row_keys) - len(set(row_keys)),
+        "generic_tables_used": generic_stats["tables_used"],
+    }
+
 
 def generate_text_output(results, separator=',', extended=False):
     """Generate text file content from results.
@@ -431,8 +503,9 @@ def _download_vendor_offer(url):
         # Decode only the known data format; never execute supplier JavaScript.
         from supplier_showcase import decode_showcase_html
         decoded_html = decode_showcase_html(html.decode('utf-8', errors='replace'))
-        if not decoded_html.rstrip().lower().endswith('</html>'):
-            raise ValueError('The supplier page is incomplete. Ask for a fresh offer link.')
+        # Supplier responses can contain a complete medicine table without the
+        # optional final HTML closing tag. Validate the actual expected table
+        # and medicine rows below instead of rejecting on document suffix.
         soup = BeautifulSoup(decoded_html, 'html.parser')
         table = soup.find('tbody', id=table_id)
         rows = table.find_all('tr', class_=row_class, recursive=False) if table else []
@@ -525,7 +598,8 @@ def upload_file():
             'filename': output_filename,
             'download_token': token,
             'count': len(results),
-            'decrease_value': decrease_value
+            'decrease_value': decrease_value,
+            'import_diagnostics': build_import_diagnostics(html_content, results)
         })
     except Exception as e:
         import traceback
