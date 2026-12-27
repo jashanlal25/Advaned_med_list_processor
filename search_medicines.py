@@ -146,15 +146,15 @@ class MedicineSearcher:
                 continue
             name_idx = next((i for i, value in enumerate(values)
                              if len(value) >= 3 and any(ch.isalpha() for ch in value)
-                             and not re.fullmatch(r"[A-Za-z]{0,3}[-/]?\\d{2,}[A-Za-z0-9/-]*", value)), None)
+                             and not re.fullmatch(r"[A-Za-z]{0,3}[-/]?\d{2,}[A-Za-z0-9/-]*", value)), None)
             if name_idx is None:
                 continue
             name = values[name_idx]
             code = values[0] if name_idx > 0 else ""
-            bonus = next((v for v in values if re.search(r"\\b\\d+\\s*\\+\\s*\\d+\\b", v)), "")
+            bonus = next((v for v in values if re.search(r"\b\d+\s*\+\s*\d+\b", v)), "")
             discount = next((v for v in values if "%" in v), "")
             numeric = [v for i, v in enumerate(values)
-                       if i > name_idx and re.fullmatch(r"(?:Rs\\.?\\s*)?[\\d,]+(?:\\.\\d+)?", v, re.I)]
+                       if i > name_idx and re.fullmatch(r"(?:Rs\.?\s*)?[\d,]+(?:\.\d+)?", v, re.I)]
             tp = numeric[-2] if len(numeric) > 1 else (numeric[0] if numeric else "")
             tax = numeric[-1] if len(numeric) > 1 else ""
             medicines.append({
