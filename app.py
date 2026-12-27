@@ -400,7 +400,7 @@ def process_htm_content(html_content, decrease_value=1, stock_format=False, new_
                 except ValueError:
                     pass
             results.append({
-                'name': str(row.get('name', '')).title(),
+                'name': str(row.get('name', '')).upper(),
                 'discount': discount_rate,
                 'code': row.get('code', ''),
                 'tp': _fmt_tp(row.get('tp', '')),
