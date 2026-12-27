@@ -107,7 +107,7 @@ def _row_record(row, cells, indexes, name_index):
         "tp": values["tp"], "bonus": values["bonus"], "tax": values["tax"],
     }
     normalized = {
-        "name": " ".join(name.split()).title(),
+        "name": " ".join(name.split()).upper(),
         "code": " ".join(values["code"].split()),
         "discount": " ".join(values["discount"].split()),
         "tp": " ".join(values["tp"].split()),
