@@ -372,6 +372,46 @@ def process_htm_content(html_content, decrease_value=1, stock_format=False, new_
                     'tax': _fmt_tp(tax_text) or "0.00",
                 })
 
+    # Generic supplier fallback: preserve the established Anas/Tehseen parsers
+    # above and only add rows from unfamiliar table layouts.
+    try:
+        from medicine_html_extractor import extract_generic_medicine_rows
+        generic_rows, _generic_diagnostics = extract_generic_medicine_rows(html_content)
+        known_keys = {
+            (str(item.get('name', '')).strip().casefold(),
+             str(item.get('code', '')).strip().casefold())
+            for item in results
+        }
+        for row in generic_rows:
+            key = (str(row.get('name', '')).strip().casefold(),
+                   str(row.get('code', '')).strip().casefold())
+            if key in known_keys:
+                continue
+            original_discount = str(row.get('discount') or '0.00%').strip()
+            discount_rate = original_discount
+            match = re.match(r'^\\s*(-?\\d+(?:\\.\\d+)?)\\s*%', original_discount)
+            if match and not re.search(r'\\d\\s*NET\\b', row.get('bonus', ''), re.IGNORECASE):
+                try:
+                    value = float(match.group(1)) - decrease_value
+                    after_percent = original_discount[match.end():].strip()
+                    original_mark = after_percent if len(after_percent) == 1 and after_percent in '.,;:' else ''
+                    ending = original_mark if discount_end_mark == 'keep' else discount_end_mark
+                    discount_rate = f"{value:.2f}%{ending}"
+                except ValueError:
+                    pass
+            results.append({
+                'name': str(row.get('name', '')).title(),
+                'discount': discount_rate,
+                'code': row.get('code', ''),
+                'tp': _fmt_tp(row.get('tp', '')),
+                'bonus': row.get('bonus', ''),
+                'tax': _fmt_tp(row.get('tax', '')) or '0.00',
+                'raw_data': row.get('raw_data', ''),
+            })
+            known_keys.add(key)
+    except Exception as error:
+        app.logger.warning("Generic supplier extraction skipped: %s", type(error).__name__)
+
     return results
 
 def generate_text_output(results, separator=',', extended=False):
