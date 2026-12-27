@@ -104,136 +104,80 @@ class MedicineSearcher:
         return company_name or os.path.basename(file_path)
 
     def extract_medicines_from_html(self, file_path):
-        """Extract medicines from HTML file"""
+        """Extract medicine rows from known and unfamiliar supplier HTML layouts."""
         with open(file_path, 'r', encoding='utf-8', errors='ignore') as file:
             html_content = file.read()
 
         soup = BeautifulSoup(html_content, "html.parser")
-
         medicines = []
 
-        # New format: <tr class="item-row"> with data attributes
-        new_items = soup.find_all("tr", class_="item-row")
-        if new_items:
-            for item in new_items:
-                name = item.get('data-name', '').strip()
-                # Fall back to td.cell-name if data-name attribute is missing
-                if not name:
-                    name_td = item.find('td', class_='cell-name')
-                    name = name_td.get_text(strip=True) if name_td else ''
-                if not name:
-                    continue
-                disc_raw = item.get('data-disc', '').strip()
-                bonus = item.get('data-bonus', '').strip()
-                try:
-                    disc_num = float(disc_raw) if disc_raw else 0.0
-                except ValueError:
-                    disc_num = 0.0
-                discount = f"{disc_num:.2f}%" if disc_num > 0 else (bonus or "0.00%")
-                code = item.get('data-code', '').strip()
-                tp = item.get('data-tp', '').strip()
-                tax = item.get('data-tax', '').strip()
-                medicines.append({
-                    'name': name.title(),
-                    'discount': f"{disc_num:.2f}%" if disc_raw else (bonus or "0.00%"),
-                    'code': code,
-                    'tp': tp,
-                    'bonus': bonus,
-                    'tax': tax,
-                    'raw_data': str(item)
-                })
+        # Preserve structured fields from the current encoded/new format.
+        for item in soup.find_all("tr", class_="item-row"):
+            name = (item.get('data-name', '').strip()
+                    or (item.find('td', class_='cell-name').get_text(" ", strip=True)
+                        if item.find('td', class_='cell-name') else ''))
+            if not name:
+                continue
+            disc_raw = item.get('data-disc', '').strip()
+            bonus = item.get('data-bonus', '').strip()
+            try:
+                disc_num = float(disc_raw) if disc_raw else 0.0
+            except ValueError:
+                disc_num = 0.0
+            # A zero discount is still a real discount value; never replace it
+            # with a bonus scheme such as 10+1.
+            discount = f"{disc_num:.2f}%" if disc_raw else "0.00%"
+            medicines.append({
+                'name': name.title(),
+                'discount': discount,
+                'code': item.get('data-code', '').strip(),
+                'tp': item.get('data-tp', '').strip(),
+                'bonus': bonus,
+                'tax': item.get('data-tax', '').strip(),
+                'raw_data': str(item)
+            })
 
-        # Old format: <tr class="item">
-        items = soup.find_all("tr", class_="item")
-        for item in items:
-            columns = item.find_all("td")
-            if len(columns) >= 3:  # Need at least name column
-                # Need to intelligently identify which column contains the medicine name and discount
-                medicine_name = ""
-                discount = ""
+        # Legacy item rows: identify the medicine name, percentage and offer
+        # fields without assuming every supplier has exactly four cells.
+        for item in soup.find_all("tr", class_="item"):
+            columns = item.find_all(["td", "th"], recursive=False)
+            values = [col.get_text(" ", strip=True) for col in columns]
+            if len(values) < 3:
+                continue
+            name_idx = next((i for i, value in enumerate(values)
+                             if len(value) >= 3 and any(ch.isalpha() for ch in value)
+                             and not re.fullmatch(r"[A-Za-z]{0,3}[-/]?\\d{2,}[A-Za-z0-9/-]*", value)), None)
+            if name_idx is None:
+                continue
+            name = values[name_idx]
+            code = values[0] if name_idx > 0 else ""
+            bonus = next((v for v in values if re.search(r"\\b\\d+\\s*\\+\\s*\\d+\\b", v)), "")
+            discount = next((v for v in values if "%" in v), "")
+            numeric = [v for i, v in enumerate(values)
+                       if i > name_idx and re.fullmatch(r"(?:Rs\\.?\\s*)?[\\d,]+(?:\\.\\d+)?", v, re.I)]
+            tp = numeric[-2] if len(numeric) > 1 else (numeric[0] if numeric else "")
+            tax = numeric[-1] if len(numeric) > 1 else ""
+            medicines.append({
+                'name': name.title(), 'discount': discount, 'code': code,
+                'tp': tp, 'bonus': bonus, 'tax': tax, 'raw_data': str(item)
+            })
 
-                # Look for the most likely name column (should contain alphabetic characters, not just numbers)
-                name_col_idx = -1
-
-                # Look through columns to find the one that looks like a medicine name
-                for i in range(min(len(columns), 5)):  # Check first few columns
-                    col_text = columns[i].text.strip()
-                    # A medicine name usually contains letters and is typically longer descriptive text
-                    if col_text and any(c.isalpha() for c in col_text):
-                        # Avoid columns that are purely numbers, short codes, or single characters
-                        # Medicine codes are typically short (3-6 chars) with letters and numbers,
-                        # while medicine names are longer descriptive names
-                        if not (col_text.isdigit() or
-                                col_text.replace('-', '').isdigit() or
-                                (len(col_text.strip()) <= 6 and
-                                 col_text.replace('-', '').replace('.', '').replace(' ', '').isalnum() and
-                                 any(c.isalpha() for c in col_text) and
-                                 any(c.isdigit() for c in col_text)) or  # This checks for short codes like 'Y138', 'F410'
-                                (col_text.replace('.', '').replace('-', '').isdigit() and len(col_text) <= 10)):
-                            name_col_idx = i
-                            medicine_name = col_text.title()
-                            break
-
-                # If we still don't have a good name, try default positions (1 or 2)
-                if not medicine_name and len(columns) > 1:
-                    for i in [1, 2]:
-                        if i < len(columns):
-                            col_text = columns[i].text.strip()
-                            if col_text and any(c.isalpha() for c in col_text):
-                                medicine_name = col_text.title()
-                                name_col_idx = i
-                                break
-
-                # Extract discount intelligently as well
-                for i in range(len(columns)):
-                    if i == name_col_idx:  # Skip the name column
-                        continue
-                    col_text = columns[i].text.strip()
-                    # Check if this looks like a discount (contains % or looks like a percentage)
-                    if col_text and ('%' in col_text.lower() or
-                        (col_text.replace('.', '').replace('-', '').isdigit() and
-                         col_text.replace('.', '').replace('-', '') != '' and
-                         0 <= float(col_text.replace('-', '')) <= 100)):
-                        # Prefer columns with % sign
-                        if '%' in col_text.lower():
-                            discount = col_text
-                            break
-                        elif not discount:  # Use first numerical discount if no % found yet
-                            discount = col_text
-
-                if medicine_name:
-                    # Preserve the legacy supplier columns as structured fields.
-                    values = [col.get_text(" ", strip=True) for col in columns]
-                    code = values[0] if name_col_idx > 0 else ""
-                    bonus = next((v for v in values if re.search(r"\\b\\d+\\s*\\+\\s*\\d+\\b", v)), "")
-                    numeric = [v for v in values[name_col_idx + 1:] if re.fullmatch(r"(?:Rs\\.?\\s*)?[\\d,]+(?:\\.\\d+)?", v, re.I)]
-                    tp = numeric[-2] if len(numeric) > 1 else (numeric[0] if numeric else "")
-                    tax = numeric[-1] if len(numeric) > 1 else ""
-                    medicines.append({
-                        'name': medicine_name,
-                        'discount': discount,
-                        'code': code,
-                        'tp': tp,
-                        'bonus': bonus,
-                        'tax': tax,
-                        'raw_data': str(item)
-                    })
-
-        # Generic fallback also scans unrelated tables on pages that contain
-        # recognized item-row markup. Keep specialized rows and append only new
-        # medicine/code pairs from unfamiliar table structures.
+        # Scan all other table layouts, including pages mixing old and new
+        # markup. The generic extractor deliberately ignores recognized item
+        # rows, so specialized results above remain authoritative.
         try:
             from medicine_html_extractor import extract_generic_medicine_rows
-            generic_rows, _ = extract_generic_medicine_rows(html_content)
-            known = {(str(row.get('name', '')).casefold(), str(row.get('code', '')).casefold())
-                     for row in medicines}
+            generic_rows, _diagnostics = extract_generic_medicine_rows(html_content)
+            known = {(str(row.get('name', '')).strip().casefold(),
+                      str(row.get('code', '')).strip().casefold()) for row in medicines}
             for row in generic_rows:
-                key = (str(row.get('name', '')).casefold(), str(row.get('code', '')).casefold())
+                key = (str(row.get('name', '')).strip().casefold(),
+                       str(row.get('code', '')).strip().casefold())
                 if key in known:
                     continue
                 medicines.append({
                     'name': str(row.get('name', '')).title(),
-                    'discount': row.get('discount') or ('0.00%' if not row.get('bonus') else row.get('bonus')),
+                    'discount': row.get('discount') or "0.00%",
                     'code': row.get('code', ''),
                     'tp': row.get('tp', ''),
                     'bonus': row.get('bonus', ''),
