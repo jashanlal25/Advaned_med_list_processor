@@ -90,6 +90,30 @@ public final class MainActivity extends Activity {
             WebViewCompat.addDocumentStartJavaScript(web,
                 "window.__MEDLIST_NATIVE__=true;Object.defineProperty(navigator,'standalone',{get:()=>true});",
                 Collections.singleton(ShareUpload.ORIGIN));
+            String genericFetchBridge = "(function(){try{"
+                + "if(window.__MEDLIST_GENERIC_FETCH_BRIDGE__)return;window.__MEDLIST_GENERIC_FETCH_BRIDGE__=true;"
+                + "var bridge=window.MedListNativeFetch;if(!bridge||typeof bridge.postMessage!=='function')return;"
+                + "var originalFetch=window.fetch.bind(window),pending=new Map(),seq=0;"
+                + "bridge.onmessage=function(event){try{var data=JSON.parse(event.data),p=pending.get(data.id);if(!p)return;pending.delete(data.id);"
+                + "if(data.error){p.resolve(new Response(JSON.stringify({error:data.error}),{status:400,headers:{'Content-Type':'application/json'}}));return;}"
+                + "var host=(new URL(p.url)).hostname.toLowerCase();var safe=host.replace(/[^a-z0-9.-]/g,'_').slice(0,80);"
+                + "var headers={'Content-Type':'text/html','X-MedList-Filename':'SUPPLIER_'+safe+'_'+Date.now()+'.HTM','X-MedList-Row-Count':String(data.count||0)};"
+                + "p.resolve(new Response(data.html,{status:200,headers:headers}));}catch(e){}};"
+                + "window.fetch=function(input,init){var raw=typeof input==='string'?input:(input&&input.url)||'';var u;"
+                + "try{u=new URL(raw,location.href);}catch(e){return originalFetch(input,init);}"
+                + "if(u.origin!==location.origin||!u.pathname.endsWith('/fetch-vendor-link'))return originalFetch(input,init);"
+                + "var method=((init&&init.method)||(input&&input.method)||'GET').toUpperCase();if(method!=='POST')return originalFetch(input,init);"
+                + "var readBody=init&&init.body!==undefined?Promise.resolve(init.body):"
+                + "(input&&typeof input.clone==='function'?input.clone().text():Promise.resolve(''));"
+                + "return readBody.then(function(body){var payload;try{payload=JSON.parse(body);}catch(e){return originalFetch(input,init);}"
+                + "var target;try{target=new URL(payload.url);}catch(e){return originalFetch(input,init);}"
+                + "var h=target.hostname.toLowerCase();if(h==='tehseentraders.com'||h==='www.tehseentraders.com'||h==='anassystem.com'||h==='anas-system.com')return originalFetch(input,init);"
+                + "var id='legacy-capture-'+Date.now()+'-'+(++seq);return new Promise(function(resolve){pending.set(id,{resolve:resolve,url:target.href});"
+                + "try{bridge.postMessage(JSON.stringify({action:'capture',id:id,url:target.href}));}catch(e){pending.delete(id);resolve(originalFetch(input,init));}"
+                + "setTimeout(function(){var p=pending.get(id);if(p){pending.delete(id);p.resolve(new Response(JSON.stringify({error:'Supplier capture timed out. Please retry.'}),{status:408,headers:{'Content-Type':'application/json'}}));}},78000);});"
+                + "});};})();";
+            WebViewCompat.addDocumentStartJavaScript(web, genericFetchBridge,
+                Collections.singleton(ShareUpload.ORIGIN));
             try (InputStream input = getAssets().open("editor-recovery.js")) {
                 ByteArrayOutputStream script = new ByteArrayOutputStream();
                 ShareUpload.copyLimited(input, script, 1024 * 1024);
@@ -125,6 +149,19 @@ public final class MainActivity extends Activity {
         // receives no Android interface; this listener only accepts DOM snapshots.
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             WebViewCompat.addWebMessageListener(web, "MedListNativeCapture",
+                Collections.singleton(ShareUpload.ORIGIN), (view, message, origin, mainFrame, reply) -> {
+                    if (!mainFrame || !ShareUpload.isTrusted(origin.toString()) ||
+                        !ShareUpload.isTrusted(view.getUrl()) || message.getData() == null) return;
+                    captureGenericSupplier(message.getData(), reply);
+                });
+        }
+
+        // Compatibility bridge for the currently deployed Med List website.
+        // Older website builds POST unknown supplier URLs to /fetch-vendor-link;
+        // route those requests into the same native rendered-DOM extractor without
+        // requiring a production website deployment or changing its UI.
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            WebViewCompat.addWebMessageListener(web, "MedListNativeFetch",
                 Collections.singleton(ShareUpload.ORIGIN), (view, message, origin, mainFrame, reply) -> {
                     if (!mainFrame || !ShareUpload.isTrusted(origin.toString()) ||
                         !ShareUpload.isTrusted(view.getUrl()) || message.getData() == null) return;
