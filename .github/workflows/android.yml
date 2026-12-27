@@ -39,16 +39,17 @@ jobs:
       - name: Verify preview APK package, SDK levels and signature
         run: |
           export PATH="$ANDROID_HOME/build-tools/34.0.0:$PATH"
-          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          APK=android/app/build/outputs/apk/debug/Med-List-Trial.apk
           aapt dump badging "$APK" | tee /tmp/medlist-badging.txt
           grep -F "package: name='com.medlist.nativeapp.preview'" /tmp/medlist-badging.txt
           grep -F "sdkVersion:'26'" /tmp/medlist-badging.txt
-          grep -F "versionName='1.5.10-preview'" /tmp/medlist-badging.txt
+          grep -F "versionName='1.5.11-trial'" /tmp/medlist-badging.txt
           apksigner verify --verbose --print-certs "$APK"
           unzip -t "$APK"
+          cp "$APK" android/app/build/outputs/apk/debug/Med-List-Trial.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: MedList-Preview-APK
+          name: Med-List-Trial-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
