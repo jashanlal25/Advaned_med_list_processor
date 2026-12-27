@@ -444,7 +444,8 @@ public final class MainActivity extends Activity {
                         archive.append("<article class=\"medlist-document\" data-medlist-source-url=\"")
                             .append(sourceUrl).append("\" data-medlist-title=\"").append(title)
                             .append("\" data-medlist-frame-id=\"").append(frameId)
-                            .append("\" data-medlist-main-frame=\"").append(doc.optBoolean("mainFrame") ? "true" : "false")\n                            .append("\" data-medlist-supplier=\"").append(htmlAttribute(supplierRoot)).append("\">")
+                            .append("\" data-medlist-main-frame=\"").append(doc.optBoolean("mainFrame") ? "true" : "false")
+                            .append("\" data-medlist-supplier=\"").append(htmlAttribute(supplierRoot)).append("\">")
                             .append("<script type=\"application/x-medlist-source\" data-encoding=\"base64\">")
                             .append(encoded).append("</script>")
                             .append("<div class=\"medlist-parsed-body\">").append(bodyHtml).append("</div>")
@@ -473,6 +474,10 @@ public final class MainActivity extends Activity {
                     diagnostics.put("duplicateDocuments", duplicates);
                     diagnostics.put("sourceBytes", sourceBytes);
                     diagnostics.put("networkSignals", new JSONArray(networkSignals));
+                    String diagnosticsB64 = android.util.Base64.encodeToString(
+                        diagnostics.toString().getBytes(StandardCharsets.UTF_8), android.util.Base64.NO_WRAP);
+                    archive.append("<meta name=\"medlist-capture-diagnostics\" content=\"")
+                        .append(diagnosticsB64).append("\">");
                     JSONObject response = new JSONObject();
                     response.put("id", captureId);
                     response.put("count", medicineRows);
