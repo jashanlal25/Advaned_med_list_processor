@@ -207,7 +207,7 @@ class MedicineSearcher:
                     code = values[0] if name_col_idx > 0 else ""
                     bonus = next((v for v in values if re.search(r"\\b\\d+\\s*\\+\\s*\\d+\\b", v)), "")
                     numeric = [v for v in values[name_col_idx + 1:] if re.fullmatch(r"(?:Rs\\.?\\s*)?[\\d,]+(?:\\.\\d+)?", v, re.I)]
-                    tp = numeric[0] if numeric else ""
+                    tp = numeric[-2] if len(numeric) > 1 else (numeric[0] if numeric else "")
                     tax = numeric[-1] if len(numeric) > 1 else ""
                     medicines.append({
                         'name': medicine_name,
