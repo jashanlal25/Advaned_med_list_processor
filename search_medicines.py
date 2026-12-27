@@ -130,12 +130,18 @@ class MedicineSearcher:
                 except ValueError:
                     disc_num = 0.0
                 discount = f"{disc_num:.2f}%" if disc_num > 0 else (bonus or "0.00%")
+                code = item.get('data-code', '').strip()
+                tp = item.get('data-tp', '').strip()
+                tax = item.get('data-tax', '').strip()
                 medicines.append({
                     'name': name.title(),
-                    'discount': discount,
+                    'discount': f"{disc_num:.2f}%" if disc_raw else (bonus or "0.00%"),
+                    'code': code,
+                    'tp': tp,
+                    'bonus': bonus,
+                    'tax': tax,
                     'raw_data': str(item)
                 })
-            return medicines
 
         # Old format: <tr class="item">
         items = soup.find_all("tr", class_="item")
@@ -196,11 +202,47 @@ class MedicineSearcher:
                             discount = col_text
 
                 if medicine_name:
+                    # Preserve the legacy supplier columns as structured fields.
+                    values = [col.get_text(" ", strip=True) for col in columns]
+                    code = values[0] if name_col_idx > 0 else ""
+                    bonus = next((v for v in values if re.search(r"\\b\\d+\\s*\\+\\s*\\d+\\b", v)), "")
+                    numeric = [v for v in values[name_col_idx + 1:] if re.fullmatch(r"(?:Rs\\.?\\s*)?[\\d,]+(?:\\.\\d+)?", v, re.I)]
+                    tp = numeric[0] if numeric else ""
+                    tax = numeric[-1] if len(numeric) > 1 else ""
                     medicines.append({
                         'name': medicine_name,
                         'discount': discount,
+                        'code': code,
+                        'tp': tp,
+                        'bonus': bonus,
+                        'tax': tax,
                         'raw_data': str(item)
                     })
+
+        # Generic fallback also scans unrelated tables on pages that contain
+        # recognized item-row markup. Keep specialized rows and append only new
+        # medicine/code pairs from unfamiliar table structures.
+        try:
+            from medicine_html_extractor import extract_generic_medicine_rows
+            generic_rows, _ = extract_generic_medicine_rows(html_content)
+            known = {(str(row.get('name', '')).casefold(), str(row.get('code', '')).casefold())
+                     for row in medicines}
+            for row in generic_rows:
+                key = (str(row.get('name', '')).casefold(), str(row.get('code', '')).casefold())
+                if key in known:
+                    continue
+                medicines.append({
+                    'name': str(row.get('name', '')).title(),
+                    'discount': row.get('discount') or ('0.00%' if not row.get('bonus') else row.get('bonus')),
+                    'code': row.get('code', ''),
+                    'tp': row.get('tp', ''),
+                    'bonus': row.get('bonus', ''),
+                    'tax': row.get('tax', ''),
+                    'raw_data': row.get('raw_data', '')
+                })
+                known.add(key)
+        except Exception:
+            pass
 
         return medicines
 
