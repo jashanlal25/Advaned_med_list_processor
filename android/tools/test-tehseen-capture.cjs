@@ -89,4 +89,16 @@ assert.match(source, /knownFrameHosts/);
 assert.match(source, /declaredOpaqueFrame/);
 assert.match(source, /data\.optJSONArray\("iframeSources"\)/);
 assert.match(source, /snapshots>=32/);
+// Match Med Offers' special frame fallback: inspect alam-offer-frame/qty_frame,
+// separately load declared frame URLs when inaccessible or too sparse, and keep
+// navigation restricted to declared iframe hosts.
+assert.match(source, /alam-offer-frame/);
+assert.match(source, /qty_frame/);
+assert.match(source, /var fallback=special&&\(!accessible\|\|frameRows<=2\)/);
+assert.match(source, /fallbackFrameUrls/);
+assert.match(source, /visitedFallbackFrameUrls/);
+assert.match(source, /fallbackFramesOpened/);
+assert.match(source, /capture\.loadUrl\(fallbackUrl\)/);
+assert.match(source, /knownFrameHosts\.contains\(normalizeCaptureHost\(uri\.getHost\(\)\)\)/);
+assert.match(source, /handler\.postDelayed\(timeout, 150000\)/);
 console.log('Legacy website generic supplier bridge contract tests passed.');
