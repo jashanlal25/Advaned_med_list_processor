@@ -73,6 +73,12 @@ assert.match(source, /bridge\.postMessage\(JSON\.stringify\(\{action:'capture'/)
 assert.match(source, /X-MedList-Row-Count/);
 assert.match(source, /SUPPLIER_'\+safe/);
 assert.match(source, /h==='tehseentraders\.com'.*anassystem\.com/s);
+// Guard the actual JavaScript string bug that previously disabled the whole interceptor.
+assert.ok(source.includes("u.pathname.endsWith('/fetch-vendor-link')"));
+assert.doesNotMatch(source, /u\.pathname\.replace/);
+assert.match(source, /var legacyAnas=/);
+assert.match(source, /clients\\\\/view\\\\/\[0-9\]/);
+assert.match(source, /X-MedList-Capture-Route/);
 // Match Med Offers' generic link capture behavior: wait for the native message bridge,
 // scroll through lazy-loaded content, inventory iframe/srcdoc sources and accept only
 // sandboxed opaque-origin frames that the supplier page explicitly declared.
