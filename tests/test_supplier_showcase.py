@@ -200,12 +200,12 @@ class AnasShowcaseImportTests(unittest.TestCase):
             "AMOXICILLIN 500MG CAPSULE", "AZOMAX 250MG TABLET"
         })
         self.assertEqual(by_name["AMOXICILLIN 500MG CAPSULE"]["code"], "AB-102")
-        self.assertEqual(by_name["AMOXICILLIN 500MG CAPSULE"]["discount"], "12%")
+        self.assertEqual(by_name["AMOXICILLIN 500MG CAPSULE"]["discount"], "12.00%")
         self.assertEqual(by_name["AMOXICILLIN 500MG CAPSULE"]["tp"], "250.00")
         self.assertEqual(by_name["AMOXICILLIN 500MG CAPSULE"]["bonus"], "10+1")
         self.assertEqual(by_name["AMOXICILLIN 500MG CAPSULE"]["tax"], "18")
         self.assertEqual(by_name["AZOMAX 250MG TABLET"]["code"], "AB-103")
-        self.assertEqual(by_name["AZOMAX 250MG TABLET"]["discount"], "8%")
+        self.assertEqual(by_name["AZOMAX 250MG TABLET"]["discount"], "8.00%")
 
     def test_fetch_vendor_link_returns_validated_anas_row_count_header(self):
         html = (
