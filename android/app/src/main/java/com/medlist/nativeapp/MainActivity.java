@@ -118,7 +118,7 @@ public final class MainActivity extends Activity {
                 + "var id='legacy-capture-'+Date.now()+'-'+(++seq);return new Promise(function(resolve){pending.set(id,{resolve:resolve,url:target.href});"
                 + "try{bridge.postMessage(JSON.stringify({action:'capture',id:id,url:target.href}));}catch(e){pending.delete(id);resolve(new Response(JSON.stringify({error:'Could not contact Android supplier capture engine: '+String(e&&e.message||e)}),{status:503,headers:{'Content-Type':'application/json'}}));}"
                 + "setTimeout(function(){var p=pending.get(id);if(p){pending.delete(id);p.resolve(new Response(JSON.stringify({error:'Supplier capture timed out. Please retry.'}),{status:408,headers:{'Content-Type':'application/json'}}));}},78000);});"
-                + "});};};install();})();";
+                + "});};};install();}catch(e){}})();";
             WebViewCompat.addDocumentStartJavaScript(web, genericFetchBridge,
                 Collections.singleton(ShareUpload.ORIGIN));
             try (InputStream input = getAssets().open("editor-recovery.js")) {
