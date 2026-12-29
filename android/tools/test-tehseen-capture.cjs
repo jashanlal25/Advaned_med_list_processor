@@ -145,4 +145,41 @@ assert.ok(javaLiterals.length > 5, 'generic fetch bridge fragments must be found
 const bridgeScript = javaLiterals.map(match => decodeJavaString(match[1])).join('');
 assert.doesNotThrow(() => new vm.Script(bridgeScript), 'Java-decoded generic fetch bridge must be valid JavaScript');
 
+
+(async () => {
+  const nativeRequests = [];
+  const legacyRequests = [];
+  const nativeBridge = { postMessage: raw => nativeRequests.push(JSON.parse(raw)) };
+  const webWindow = {
+    MedListNativeFetch: nativeBridge,
+    fetch: (input, init) => { legacyRequests.push({input, init}); return Promise.resolve('legacy-route'); }
+  };
+  const sandbox = {
+    window: webWindow,
+    location: {href:'https://medlist-new.vercel.app/', origin:'https://medlist-new.vercel.app'},
+    URL, Response, Map, Promise, Date, JSON,
+    setTimeout: () => 1
+  };
+  vm.runInNewContext(bridgeScript, sandbox);
+  webWindow.fetch('/fetch-vendor-link', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({url:'https://med-list-online.vercel.app/list/ssd-medicos-a13fe9be4b044ff26347de47'})
+  });
+  webWindow.fetch('/fetch-vendor-link', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({url:'https://anas-system.com/clients/device-files/415657ee-5343-48cd-b5fc-2ac7a6e45dfd'})
+  });
+  webWindow.fetch('/fetch-vendor-link', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({url:'https://anas-system.com/clients/view/1688/0123456789abcdef0123456789abcdef?expires=1987654321'})
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(nativeRequests.map(x => x.url), [
+    'https://med-list-online.vercel.app/list/ssd-medicos-a13fe9be4b044ff26347de47',
+    'https://anas-system.com/clients/device-files/415657ee-5343-48cd-b5fc-2ac7a6e45dfd'
+  ]);
+  assert.equal(legacyRequests.length, 1, 'legacy Anas view links must remain on the existing server path');
+  console.log('Native fetch bridge routes SSD and Anas device-files links into capture.');
+})().catch(error => { console.error(error); process.exitCode = 1; });
+
 console.log('Legacy website generic supplier bridge contract tests passed.');
