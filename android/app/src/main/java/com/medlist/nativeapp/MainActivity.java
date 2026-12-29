@@ -342,6 +342,10 @@ public final class MainActivity extends Activity {
         return value.startsWith("www.") ? value.substring(4) : value;
     }
 
+    private static String uriSupplierHost(java.net.URI uri) {
+        return uri == null || uri.getHost() == null ? "" : normalizeCaptureHost(uri.getHost());
+    }
+
     private static boolean validPublicSupplierUri(java.net.URI uri) {
         if (uri == null || !"https".equalsIgnoreCase(uri.getScheme()) ||
             uri.getRawUserInfo() != null || uri.getRawFragment() != null ||
@@ -407,6 +411,8 @@ public final class MainActivity extends Activity {
             final Handler handler = new Handler(Looper.getMainLooper());
             final Map<String, JSONObject> documents = new LinkedHashMap<>();
             final Set<String> knownFrameHosts = Collections.synchronizedSet(new HashSet<>());
+            final LinkedHashSet<String> fallbackFrameUrls = new LinkedHashSet<>();
+            final Set<String> visitedFallbackFrameUrls = new HashSet<>();
             final List<String> networkSignals = Collections.synchronizedList(new ArrayList<>());
             final boolean[] finished = {false};
             final boolean[] topDone = {false};
@@ -453,6 +459,35 @@ public final class MainActivity extends Activity {
 
             finish[0] = () -> {
                 if (finished[0] || !topDone[0]) return;
+                String fallbackUrl = null;
+                synchronized (fallbackFrameUrls) {
+                    for (String candidate : fallbackFrameUrls) {
+                        if (visitedFallbackFrameUrls.contains(candidate)) continue;
+                        String safeCandidate = safeCaptureUrl(candidate);
+                        boolean alreadyCaptured = false;
+                        synchronized (documents) {
+                            for (JSONObject capturedDoc : documents.values()) {
+                                if (safeCandidate.equals(capturedDoc.optString("safeUrl", ""))) {
+                                    alreadyCaptured = true;
+                                    break;
+                                }
+                            }
+                        }
+                        if (alreadyCaptured) {
+                            visitedFallbackFrameUrls.add(candidate);
+                            continue;
+                        }
+                        fallbackUrl = candidate;
+                        visitedFallbackFrameUrls.add(candidate);
+                        break;
+                    }
+                }
+                if (fallbackUrl != null) {
+                    topDone[0] = false;
+                    status.setText("Opening embedded supplier offer frame…");
+                    capture.loadUrl(fallbackUrl);
+                    return;
+                }
                 if (documents.isEmpty()) {
                     sendTehseenError(reply, captureId,
                         "The supplier page loaded, but no document could be captured. Check the offer link and retry.");
@@ -510,6 +545,7 @@ public final class MainActivity extends Activity {
                     diagnostics.put("documents", documents.size() - duplicates);
                     diagnostics.put("iframeDocuments", iframeDocuments);
                     diagnostics.put("iframeSources", knownFrameHosts.size());
+                    diagnostics.put("fallbackFramesOpened", visitedFallbackFrameUrls.size());
                     diagnostics.put("tables", totalTables);
                     diagnostics.put("rows", totalRows);
                     diagnostics.put("medicineRows", medicineRows);
@@ -541,7 +577,7 @@ public final class MainActivity extends Activity {
                     "Supplier page timed out while waiting for dynamic content and iframe documents.");
                 cleanup.run();
             };
-            handler.postDelayed(timeout, 75000);
+            handler.postDelayed(timeout, 150000);
 
             String captureScript = "(function(){try{"
                 + "var session=" + JSONObject.quote(captureId) + ";"
@@ -564,7 +600,10 @@ public final class MainActivity extends Activity {
                 + "if(!html||html.length>5242880||html===lastSent||snapshots>=32)return;"
                 + "var frames=Array.from(document.querySelectorAll('iframe,frame'));"
                 + "var iframeSources=frames.map(function(f){var raw=f.getAttribute('src')||'',resolved='';try{resolved=raw?new URL(raw,location.href).href:'';}catch(e){}"
-                + "var srcdoc=f.getAttribute('srcdoc')||'';return {url:resolved,id:String(f.id||'').slice(0,100),name:String(f.name||'').slice(0,100),sandbox:f.hasAttribute('sandbox'),srcdocLength:srcdoc.length};}).filter(function(x){return x.url||x.srcdocLength>0;}).slice(0,40);"
+                + "var srcdoc=f.getAttribute('srcdoc')||'',accessible=false,frameRows=-1;try{if(f.contentDocument){accessible=true;frameRows=f.contentDocument.querySelectorAll('tr').length;}}catch(e){}"
+                + "var special=(String(f.id||'').toLowerCase()==='alam-offer-frame'||resolved.toLowerCase().indexOf('qty_frame')>=0);"
+                + "var fallback=special&&(!accessible||frameRows<=2);"
+                + "return {url:resolved,id:String(f.id||'').slice(0,100),name:String(f.name||'').slice(0,100),sandbox:f.hasAttribute('sandbox'),srcdocLength:srcdoc.length,accessible:accessible,rows:frameRows,fallback:fallback};}).filter(function(x){return x.url||x.srcdocLength>0;}).slice(0,40);"
                 + "var srcdocs=frames.map(function(f){var v=f.getAttribute('srcdoc')||'';return v.length>0&&v.length<=5242880?'<section class=\\\"medlist-srcdoc-capture\\\">'+v+'</section>':'';}).join('');"
                 + "if(srcdocs&&bodyHtml.length+srcdocs.length<=5242880)bodyHtml+=srcdocs;"
                 + "var tables=Array.from(document.querySelectorAll('table')),rows=Array.from(document.querySelectorAll('tr'));"
@@ -624,8 +663,16 @@ public final class MainActivity extends Activity {
                                 String frameUrl = source.optString("url", "");
                                 try {
                                     java.net.URI frameUri = new java.net.URI(frameUrl);
-                                    if (validPublicSupplierUri(frameUri))
+                                    if (validPublicSupplierUri(frameUri)) {
                                         knownFrameHosts.add(normalizeCaptureHost(frameUri.getHost()));
+                                        if (source.optBoolean("fallback") &&
+                                            (frameUri.getHost().equalsIgnoreCase(uriSupplierHost(frameUri)) ||
+                                             knownFrameHosts.contains(normalizeCaptureHost(frameUri.getHost())))) {
+                                            synchronized (fallbackFrameUrls) {
+                                                if (fallbackFrameUrls.size() < 8) fallbackFrameUrls.add(frameUri.toString());
+                                            }
+                                        }
+                                    }
                                 } catch (Exception ignored) {}
                             }
                         }
@@ -695,7 +742,8 @@ public final class MainActivity extends Activity {
                     try {
                         java.net.URI uri = new java.net.URI(request.getUrl().toString());
                         if (validPublicSupplierUri(uri) &&
-                            sameSupplierSite(uri.getHost(), supplierRoot)) return false;
+                            (sameSupplierSite(uri.getHost(), supplierRoot) ||
+                             knownFrameHosts.contains(normalizeCaptureHost(uri.getHost())))) return false;
                     } catch (Exception ignored) {}
                     sendTehseenError(reply, captureId,
                         "Supplier page redirected outside its original website. Capture was stopped for safety.");
@@ -707,7 +755,8 @@ public final class MainActivity extends Activity {
                     try {
                         java.net.URI uri = new java.net.URI(url);
                         if (!validPublicSupplierUri(uri) ||
-                            !sameSupplierSite(uri.getHost(), supplierRoot)) {
+                            (!sameSupplierSite(uri.getHost(), supplierRoot) &&
+                             !knownFrameHosts.contains(normalizeCaptureHost(uri.getHost())))) {
                             sendTehseenError(reply, captureId,
                                 "Supplier page redirected outside its original website. Capture was stopped for safety.");
                             cleanup.run();
