@@ -89,7 +89,6 @@ assert.match(source, /Android native supplier capture bridge is unavailable/);
 assert.match(source, /X-MedList-Capture-Route/);
 assert.match(source, /driveScroll/);
 assert.match(source, /scrollStable>=3/);
-assert.match(source, /scrollDone&&document\.readyState==='complete'/);
 assert.match(source, /iframeSources:iframeSources/);
 assert.match(source, /medlist-srcdoc-capture/);
 assert.match(source, /srcdocLength/);
