@@ -342,10 +342,6 @@ public final class MainActivity extends Activity {
         return value.startsWith("www.") ? value.substring(4) : value;
     }
 
-    private static String uriSupplierHost(java.net.URI uri) {
-        return uri == null || uri.getHost() == null ? "" : normalizeCaptureHost(uri.getHost());
-    }
-
     private static boolean validPublicSupplierUri(java.net.URI uri) {
         if (uri == null || !"https".equalsIgnoreCase(uri.getScheme()) ||
             uri.getRawUserInfo() != null || uri.getRawFragment() != null ||
@@ -665,9 +661,7 @@ public final class MainActivity extends Activity {
                                     java.net.URI frameUri = new java.net.URI(frameUrl);
                                     if (validPublicSupplierUri(frameUri)) {
                                         knownFrameHosts.add(normalizeCaptureHost(frameUri.getHost()));
-                                        if (source.optBoolean("fallback") &&
-                                            (frameUri.getHost().equalsIgnoreCase(uriSupplierHost(frameUri)) ||
-                                             knownFrameHosts.contains(normalizeCaptureHost(frameUri.getHost())))) {
+                                        if (source.optBoolean("fallback")) {
                                             synchronized (fallbackFrameUrls) {
                                                 if (fallbackFrameUrls.size() < 8) fallbackFrameUrls.add(frameUri.toString());
                                             }
