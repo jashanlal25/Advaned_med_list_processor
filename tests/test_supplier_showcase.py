@@ -177,6 +177,36 @@ class AnasShowcaseImportTests(unittest.TestCase):
         self.assertTrue(filename.endswith(".HTM"))
         self.assertTrue(fake.closed)
 
+    def test_native_capture_archive_uses_flexible_parser_without_legacy_column_assumptions(self):
+        html = """<!doctype html><html><body>
+        <article class="medlist-document" data-medlist-supplier="supplier.test"
+                 data-medlist-main-frame="true">
+          <div class="medlist-parsed-body"><table>
+            <thead><tr><th>Product Code</th><th>Trade Price</th>
+              <th>Product Description</th><th>GST</th><th>Bonus Scheme</th><th>Disc %</th></tr></thead>
+            <tbody>
+              <tr class="item"><td>AB-102</td><td>250.00</td><td>AMOXICILLIN 500MG CAPSULE</td>
+                <td>18</td><td>10+1</td><td>12%</td></tr>
+              <tr class="item-row"><td>AB-103</td><td>180.00</td><td>AZOMAX 250MG TABLET</td>
+                <td>18</td><td></td><td>8%</td></tr>
+            </tbody>
+          </table></div>
+        </article></body></html>"""
+        results = app_module.process_htm_content(
+            html, decrease_value=0, stock_format=False, new_format=False
+        )
+        by_name = {item["name"]: item for item in results}
+        self.assertEqual(set(by_name), {
+            "AMOXICILLIN 500MG CAPSULE", "AZOMAX 250MG TABLET"
+        })
+        self.assertEqual(by_name["AMOXICILLIN 500MG CAPSULE"]["code"], "AB-102")
+        self.assertEqual(by_name["AMOXICILLIN 500MG CAPSULE"]["discount"], "12%")
+        self.assertEqual(by_name["AMOXICILLIN 500MG CAPSULE"]["tp"], "250.00")
+        self.assertEqual(by_name["AMOXICILLIN 500MG CAPSULE"]["bonus"], "10+1")
+        self.assertEqual(by_name["AMOXICILLIN 500MG CAPSULE"]["tax"], "18")
+        self.assertEqual(by_name["AZOMAX 250MG TABLET"]["code"], "AB-103")
+        self.assertEqual(by_name["AZOMAX 250MG TABLET"]["discount"], "8%")
+
     def test_fetch_vendor_link_returns_validated_anas_row_count_header(self):
         html = (
             '<html><table><tbody id="itemsBody">'
