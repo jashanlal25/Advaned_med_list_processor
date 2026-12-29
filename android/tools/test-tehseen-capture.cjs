@@ -73,4 +73,20 @@ assert.match(source, /bridge\.postMessage\(JSON\.stringify\(\{action:'capture'/)
 assert.match(source, /X-MedList-Row-Count/);
 assert.match(source, /SUPPLIER_'\+safe/);
 assert.match(source, /h==='tehseentraders\.com'.*anassystem\.com/s);
+// Match Med Offers' generic link capture behavior: wait for the native message bridge,
+// scroll through lazy-loaded content, inventory iframe/srcdoc sources and accept only
+// sandboxed opaque-origin frames that the supplier page explicitly declared.
+assert.match(source, /attempts<200/);
+assert.match(source, /Android native supplier capture bridge is unavailable/);
+assert.match(source, /X-MedList-Capture-Route/);
+assert.match(source, /driveScroll/);
+assert.match(source, /scrollStable>=3/);
+assert.match(source, /scrollDone&&document\.readyState==='complete'/);
+assert.match(source, /iframeSources:iframeSources/);
+assert.match(source, /medlist-srcdoc-capture/);
+assert.match(source, /srcdocLength/);
+assert.match(source, /knownFrameHosts/);
+assert.match(source, /declaredOpaqueFrame/);
+assert.match(source, /data\.optJSONArray\("iframeSources"\)/);
+assert.match(source, /snapshots>=32/);
 console.log('Legacy website generic supplier bridge contract tests passed.');
