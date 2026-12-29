@@ -212,8 +212,12 @@ def process_htm_content(html_content, decrease_value=1, stock_format=False, new_
     """
     soup = BeautifulSoup(html_content, "html.parser")
     results = []
+    # Native supplier archives contain page/frame documents assembled by the
+    # rendered-WebView extractor. Parse those rows generically instead of
+    # assuming they are Tehseen's legacy fixed-column layout or Anas new format.
+    native_supplier_archive = bool(soup.find("article", class_="medlist-document"))
 
-    if new_format:
+    if new_format and not native_supplier_archive:
         from encoded_rows import decode_item_rows
         decode_item_rows(soup)
         # New format: <tr class="item-row"> with data-disc/data-bonus attributes .main
@@ -279,7 +283,7 @@ def process_htm_content(html_content, decrease_value=1, stock_format=False, new_
                 'tax': _fmt_tp(tax_attr) or "0.00",
             })
 
-    else:
+    elif not native_supplier_archive:
         # Default / stock format: <tr class="item">
         items = soup.find_all("tr", class_="item")
         # Column layouts differ:
@@ -376,7 +380,9 @@ def process_htm_content(html_content, decrease_value=1, stock_format=False, new_
     # above and only add rows from unfamiliar table layouts.
     try:
         from medicine_html_extractor import extract_generic_medicine_rows
-        generic_rows, _generic_diagnostics = extract_generic_medicine_rows(html_content)
+        generic_rows, _generic_diagnostics = extract_generic_medicine_rows(
+            html_content, include_known_row_classes=native_supplier_archive
+        )
         known_keys = {
             (str(item.get('name', '')).strip().casefold(),
              str(item.get('code', '')).strip().casefold())
