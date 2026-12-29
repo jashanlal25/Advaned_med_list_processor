@@ -182,4 +182,21 @@ assert.doesNotThrow(() => new vm.Script(bridgeScript), 'Java-decoded generic fet
   console.log('Native fetch bridge routes SSD and Anas device-files links into capture.');
 })().catch(error => { console.error(error); process.exitCode = 1; });
 
+
+assert.match(source, /handler\.postDelayed\(timeout, 75000\)/);
+assert.match(source, /document\.documentElement&&document\.body/);
+assert.match(source, /Date\.now\(\)-started>45000/);
+assert.doesNotMatch(source, /document\.readyState==='complete'\)\{if\(top&&!scrollDone/);
+
+// Decode the actual capture JavaScript and syntax-check it, inserting the dynamic
+// session token expression that Java concatenates into the script at runtime.
+const captureStart = source.indexOf('String captureScript =');
+const captureEnd = source.indexOf('WebViewCompat.addWebMessageListener(capture', captureStart);
+assert.ok(captureStart >= 0 && captureEnd > captureStart, 'native capture script must exist');
+const captureBlock = source.slice(captureStart, captureEnd);
+const captureParts = [...captureBlock.matchAll(/(?:String captureScript\\s*=\\s*|\\+\\s*)"((?:\\\\.|[^"\\\\])*)"/g)];
+assert.ok(captureParts.length > 20, 'capture script string fragments must be found');
+const captureScript = captureParts.map(m => decodeJavaString(m[1])).join('').replace('var session=;', "var session='ci-session';");
+assert.doesNotThrow(() => new vm.Script(captureScript), 'Java-decoded native capture script must be valid JavaScript');
+
 console.log('Legacy website generic supplier bridge contract tests passed.');
