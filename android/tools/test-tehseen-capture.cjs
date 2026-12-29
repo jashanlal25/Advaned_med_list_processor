@@ -101,4 +101,7 @@ assert.match(source, /fallbackFramesOpened/);
 assert.match(source, /capture\.loadUrl\(fallbackUrl\)/);
 assert.match(source, /knownFrameHosts\.contains\(normalizeCaptureHost\(uri\.getHost\(\)\)\)/);
 assert.match(source, /handler\.postDelayed\(timeout, 150000\)/);
+assert.match(source, /lastChange=0;send\(\)/);
+assert.match(source, /\\d\\/\\.test\\(t\\)/);
+
 console.log('Legacy website generic supplier bridge contract tests passed.');
