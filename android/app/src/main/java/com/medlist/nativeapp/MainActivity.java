@@ -577,7 +577,7 @@ public final class MainActivity extends Activity {
                     "Supplier page timed out while waiting for dynamic content and iframe documents.");
                 cleanup.run();
             };
-            handler.postDelayed(timeout, 150000);
+            handler.postDelayed(timeout, 75000);
 
             String captureScript = "(function(){try{"
                 + "var session=" + JSONObject.quote(captureId) + ";"
@@ -619,15 +619,15 @@ public final class MainActivity extends Activity {
                 + "medicineRows:medicineRows,mainFrame:top,textLength:text.length,frameCount:frames.length,iframeSources:iframeSources};"
                 + "window.SupplierCapture.postMessage(JSON.stringify(payload));lastSent=html;snapshots++;"
                 + "}catch(e){}};"
-                + "var tick=function(){try{if(document.readyState==='complete'){"
+                + "var tick=function(){try{if(document.documentElement&&document.body){"
                 + "if(top&&!scrollDone&&Date.now()-scrollLastAt>450)driveScroll();"
                 + "var resources=performance.getEntriesByType('resource'),resourceCount=resources.length;"
                 + "if(resourceCount!==lastResourceCount){lastResourceCount=resourceCount;lastChange=Date.now();}"
-                + "if(Date.now()-lastChange>1800)send();"
+                + "if(Date.now()-lastChange>900)send();"
                 + "var frames=Array.from(document.querySelectorAll('iframe,frame'));var allFramesLoaded=frames.every(function(f){try{return loadedFrames.has(f)||(f.contentDocument&&f.contentDocument.readyState==='complete');}catch(e){return loadedFrames.has(f);}});"
-                + "if(top&&scrollDone&&document.readyState==='complete'&&!topDone&&Date.now()-started>10000&&Date.now()-lastChange>6500&&(allFramesLoaded||Date.now()-started>40000)){"
-                + "topDone=true;window.SupplierCapture.postMessage(JSON.stringify({kind:'done',id:session}));}"
-                + "}}catch(e){}};"
+                + "if(top&&scrollDone&&!topDone&&Date.now()-started>8000&&((allFramesLoaded&&Date.now()-lastChange>4500)||Date.now()-started>45000)){"
+                + "send();topDone=true;window.SupplierCapture.postMessage(JSON.stringify({kind:'done',id:session,readyState:document.readyState,frames:frames.length}));}"
+                + "}}catch(e){try{window.SupplierCapture.postMessage(JSON.stringify({kind:'script-error',id:session,error:String(e).slice(0,200)}));}catch(x){}}};"
                 + "window.addEventListener('load',function(){schedule();if(top){lastChange=0;send();}},{once:true});"
                 + "document.addEventListener('DOMContentLoaded',function(){schedule();if(top){lastChange=0;send();}},{once:true});"
                 + "window.addEventListener('pageshow',schedule,{once:true});"
