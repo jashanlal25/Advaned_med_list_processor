@@ -43,7 +43,7 @@ jobs:
           aapt dump badging "$APK" | tee /tmp/medlist-badging.txt
           grep -F "package: name='com.medlist.nativeapp.preview'" /tmp/medlist-badging.txt
           grep -F "sdkVersion:'26'" /tmp/medlist-badging.txt
-          grep -F "versionName='1.5.12-trial'" /tmp/medlist-badging.txt
+          grep -F "versionName='1.5.13-trial'" /tmp/medlist-badging.txt
           apksigner verify --verbose --print-certs "$APK"
           unzip -t "$APK"
           cp "$APK" android/app/build/outputs/apk/debug/Med-List-Trial.apk
