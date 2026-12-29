@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 
 const activityPath = path.join(__dirname, '..', 'app', 'src', 'main', 'java',
   'com', 'medlist', 'nativeapp', 'MainActivity.java');
@@ -110,5 +111,38 @@ assert.match(source, /knownFrameHosts\.contains\(normalizeCaptureHost\(uri\.getH
 assert.match(source, /handler\.postDelayed\(timeout, 150000\)/);
 assert.match(source, /lastChange=0;send\(\)/);
 assert.ok(source.includes("||/\\\\d/.test(t)"));
+
+
+function decodeJavaString(value) {
+  let out = '';
+  for (let i = 0; i < value.length; i += 1) {
+    const ch = value[i];
+    if (ch !== '\\') { out += ch; continue; }
+    const next = value[++i];
+    if (next === undefined) throw new Error('Dangling Java escape in generic bridge');
+    const simple = {b:'\\b', t:'\\t', n:'\\n', f:'\\f', r:'\\r', '"':'"', "'":"'", '\\':'\\'};
+    if (Object.prototype.hasOwnProperty.call(simple, next)) out += simple[next];
+    else if (next === 'u') {
+      while (value[i + 1] === 'u') i += 1;
+      const hex = value.slice(i + 1, i + 5);
+      if (!/^[0-9a-fA-F]{4}$/.test(hex)) throw new Error('Invalid Java unicode escape');
+      out += String.fromCharCode(parseInt(hex, 16));
+      i += 4;
+    } else if (/[0-7]/.test(next)) {
+      let octal = next;
+      while (octal.length < 3 && /[0-7]/.test(value[i + 1] || '')) octal += value[++i];
+      out += String.fromCharCode(parseInt(octal, 8));
+    } else out += next;
+  }
+  return out;
+}
+const bridgeStart = source.indexOf('String genericFetchBridge =');
+const bridgeEnd = source.indexOf('WebViewCompat.addDocumentStartJavaScript(web, genericFetchBridge', bridgeStart);
+assert.ok(bridgeStart >= 0 && bridgeEnd > bridgeStart, 'generic fetch bridge block must exist');
+const bridgeBlock = source.slice(bridgeStart, bridgeEnd);
+const javaLiterals = [...bridgeBlock.matchAll(/(?:String genericFetchBridge\\s*=\\s*|\\+\\s*)"((?:\\\\.|[^"\\\\])*)"/g)];
+assert.ok(javaLiterals.length > 5, 'generic fetch bridge fragments must be found');
+const bridgeScript = javaLiterals.map(match => decodeJavaString(match[1])).join('');
+assert.doesNotThrow(() => new vm.Script(bridgeScript), 'Java-decoded generic fetch bridge must be valid JavaScript');
 
 console.log('Legacy website generic supplier bridge contract tests passed.');
