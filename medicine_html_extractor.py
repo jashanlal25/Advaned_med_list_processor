@@ -57,11 +57,19 @@ def _value(cells, indexes, kind):
 
 
 def _row_record(row, cells, indexes, name_index):
-    name = _text(cells[name_index]) if name_index < len(cells) else ""
+    name = (row.get("data-name") or
+            (_text(cells[name_index]) if name_index < len(cells) else ""))
     if not _looks_like_name(name):
         return None
     values = {kind: _value(cells, indexes, kind)
               for kind in ("code", "discount", "tp", "bonus", "tax")}
+    # Some supplier grids expose the values as row attributes rather than cells.
+    # Treat explicit zero values as present, and use cell values only as fallback.
+    for kind, attr in (("code", "data-code"), ("discount", "data-disc"),
+                       ("tp", "data-tp"), ("bonus", "data-bonus"),
+                       ("tax", "data-tax")):
+        if row.has_attr(attr) and str(row.get(attr, "")).strip() != "":
+            values[kind] = str(row.get(attr)).strip()
     numeric_after_name = []
     for index, cell in enumerate(cells):
         if index == name_index:
@@ -134,8 +142,13 @@ def deduplicate_html_tables(html):
     return (str(soup) if duplicates else (html or "")), duplicates
 
 
-def extract_generic_medicine_rows(html):
-    """Return medicine records and import diagnostics from generic HTML tables."""
+def extract_generic_medicine_rows(html, include_known_row_classes=False):
+    """Return medicine records and import diagnostics from generic HTML tables.
+
+    The default leaves established Tehseen/Anas row classes to their specialized
+    parser. Native rendered-page archives opt in so unfamiliar suppliers using
+    the same CSS classes still receive layout-tolerant extraction.
+    """
     soup = BeautifulSoup(html or "", "html.parser")
     records = []
     diagnostics = {
@@ -173,11 +186,15 @@ def extract_generic_medicine_rows(html):
         name_index = indexes.get("name")
         data_rows = [row for row in rows if row is not header_row and
                      not row.find_parent("thead") and
-                     "item" not in (row.get("class") or []) and
-                     "item-row" not in (row.get("class") or [])]
+                     (include_known_row_classes or
+                      ("item" not in (row.get("class") or []) and
+                       "item-row" not in (row.get("class") or [])))]
         if name_index is None and data_rows:
+            # Explicit data-name rows can be compact (even a single visible cell).
+            if any(row.has_attr("data-name") for row in data_rows):
+                name_index = 0
             width = max((len(row.find_all(["td", "th"], recursive=False))
-                         for row in data_rows), default=0)
+                         for row in data_rows), default=0) if name_index is None else 0
             scores = []
             for col in range(width):
                 good = total = 0
