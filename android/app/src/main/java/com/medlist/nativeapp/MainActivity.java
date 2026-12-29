@@ -92,26 +92,29 @@ public final class MainActivity extends Activity {
                 Collections.singleton(ShareUpload.ORIGIN));
             String genericFetchBridge = "(function(){try{"
                 + "if(window.__MEDLIST_GENERIC_FETCH_BRIDGE__)return;window.__MEDLIST_GENERIC_FETCH_BRIDGE__=true;"
-                + "var bridge=window.MedListNativeFetch;if(!bridge||typeof bridge.postMessage!=='function')return;"
+                + "var attempts=0;function install(){var bridge=window.MedListNativeFetch;"
+                + "if(!bridge||typeof bridge.postMessage!=='function'){if(++attempts<200){setTimeout(install,50);return;}bridge=null;}"
+                + "if(window.__MEDLIST_GENERIC_FETCH_INSTALLED__)return;window.__MEDLIST_GENERIC_FETCH_INSTALLED__=true;"
                 + "var originalFetch=window.fetch.bind(window),pending=new Map(),seq=0;"
-                + "bridge.onmessage=function(event){try{var data=JSON.parse(event.data),p=pending.get(data.id);if(!p)return;pending.delete(data.id);"
+                + "var unavailable=function(){return new Response(JSON.stringify({error:'Android native supplier capture bridge is unavailable. Reopen the Med List Trial app and retry.'}),{status:503,headers:{'Content-Type':'application/json'}});};"
+                + "if(bridge)bridge.onmessage=function(event){try{var data=JSON.parse(event.data),p=pending.get(data.id);if(!p)return;pending.delete(data.id);"
                 + "if(data.error){p.resolve(new Response(JSON.stringify({error:data.error}),{status:400,headers:{'Content-Type':'application/json'}}));return;}"
                 + "var host=(new URL(p.url)).hostname.toLowerCase();var safe=host.replace(/[^a-z0-9.-]/g,'_').slice(0,80);"
-                + "var headers={'Content-Type':'text/html','X-MedList-Filename':'SUPPLIER_'+safe+'_'+Date.now()+'.HTM','X-MedList-Row-Count':String(data.count||0)};"
+                + "var headers={'Content-Type':'text/html','X-MedList-Filename':'SUPPLIER_'+safe+'_'+Date.now()+'.HTM','X-MedList-Row-Count':String(data.count||0),'X-MedList-Capture-Route':'android-native'};"
                 + "p.resolve(new Response(data.html,{status:200,headers:headers}));}catch(e){}};"
                 + "window.fetch=function(input,init){var raw=typeof input==='string'?input:(input&&input.url)||'';var u;"
                 + "try{u=new URL(raw,location.href);}catch(e){return originalFetch(input,init);}"
-                + "if(u.origin!==location.origin||!u.pathname.endsWith('/fetch-vendor-link'))return originalFetch(input,init);"
+                + "if(u.origin!==location.origin||!u.pathname.replace(/\\\\/+$/,'').endsWith('/fetch-vendor-link'))return originalFetch(input,init);"
                 + "var method=((init&&init.method)||(input&&input.method)||'GET').toUpperCase();if(method!=='POST')return originalFetch(input,init);"
-                + "var readBody=init&&init.body!==undefined?Promise.resolve(init.body):"
-                + "(input&&typeof input.clone==='function'?input.clone().text():Promise.resolve(''));"
+                + "if(!bridge)return Promise.resolve(unavailable());"
+                + "var readBody=init&&init.body!==undefined?Promise.resolve(init.body):(input&&typeof input.clone==='function'?input.clone().text():Promise.resolve(''));"
                 + "return readBody.then(function(body){var payload;try{payload=JSON.parse(body);}catch(e){return originalFetch(input,init);}"
                 + "var target;try{target=new URL(payload.url);}catch(e){return originalFetch(input,init);}"
                 + "var h=target.hostname.toLowerCase();if(h==='tehseentraders.com'||h==='www.tehseentraders.com'||h==='anassystem.com'||h==='anas-system.com')return originalFetch(input,init);"
                 + "var id='legacy-capture-'+Date.now()+'-'+(++seq);return new Promise(function(resolve){pending.set(id,{resolve:resolve,url:target.href});"
-                + "try{bridge.postMessage(JSON.stringify({action:'capture',id:id,url:target.href}));}catch(e){pending.delete(id);resolve(originalFetch(input,init));}"
+                + "try{bridge.postMessage(JSON.stringify({action:'capture',id:id,url:target.href}));}catch(e){pending.delete(id);resolve(new Response(JSON.stringify({error:'Could not contact Android supplier capture engine: '+String(e&&e.message||e)}),{status:503,headers:{'Content-Type':'application/json'}}));}"
                 + "setTimeout(function(){var p=pending.get(id);if(p){pending.delete(id);p.resolve(new Response(JSON.stringify({error:'Supplier capture timed out. Please retry.'}),{status:408,headers:{'Content-Type':'application/json'}}));}},78000);});"
-                + "});};})();";
+                + "});};};install();})();";
             WebViewCompat.addDocumentStartJavaScript(web, genericFetchBridge,
                 Collections.singleton(ShareUpload.ORIGIN));
             try (InputStream input = getAssets().open("editor-recovery.js")) {
@@ -403,6 +406,7 @@ public final class MainActivity extends Activity {
             final WebView capture = new WebView(this);
             final Handler handler = new Handler(Looper.getMainLooper());
             final Map<String, JSONObject> documents = new LinkedHashMap<>();
+            final Set<String> knownFrameHosts = Collections.synchronizedSet(new HashSet<>());
             final List<String> networkSignals = Collections.synchronizedList(new ArrayList<>());
             final boolean[] finished = {false};
             final boolean[] topDone = {false};
@@ -505,6 +509,7 @@ public final class MainActivity extends Activity {
                     JSONObject diagnostics = new JSONObject();
                     diagnostics.put("documents", documents.size() - duplicates);
                     diagnostics.put("iframeDocuments", iframeDocuments);
+                    diagnostics.put("iframeSources", knownFrameHosts.size());
                     diagnostics.put("tables", totalTables);
                     diagnostics.put("rows", totalRows);
                     diagnostics.put("medicineRows", medicineRows);
@@ -542,14 +547,26 @@ public final class MainActivity extends Activity {
                 + "var session=" + JSONObject.quote(captureId) + ";"
                 + "var started=Date.now(),lastChange=Date.now(),lastSent='',lastResourceCount=0,snapshots=0,topDone=false,loadedFrames=new WeakSet();"
                 + "var top=window===window.top,frameId='frame-'+Math.random().toString(36).slice(2)+Date.now().toString(36);"
+                + "var scrollDone=!top,scrollSteps=0,scrollStable=0,scrollLastHeight=-1,scrollLastRows=-1,scrollLastAt=0;"
                 + "if(location.protocol!=='https:')return;"
+                + "var driveScroll=function(){if(!top||scrollDone)return;var h=Math.max(document.documentElement?document.documentElement.scrollHeight:0,document.body?document.body.scrollHeight:0),y=window.scrollY||window.pageYOffset||0,rows=document.querySelectorAll('tr').length;"
+                + "if(Date.now()-started>55000||scrollSteps>=80){scrollDone=true;window.scrollTo(0,0);lastChange=Date.now();return;}"
+                + "if(y+window.innerHeight<h-8){window.scrollTo(0,Math.min(h,y+Math.max(320,Math.floor(window.innerHeight*0.8))));scrollSteps++;scrollStable=0;}"
+                + "else{window.scrollTo(0,h);if(h===scrollLastHeight&&rows===scrollLastRows)scrollStable++;else scrollStable=0;"
+                + "if(scrollStable>=3){scrollDone=true;window.scrollTo(0,0);lastChange=Date.now();}else scrollSteps++;}"
+                + "scrollLastHeight=h;scrollLastRows=rows;scrollLastAt=Date.now();};
                 + "var schedule=function(){lastChange=Date.now();};"
                 + "document.addEventListener('load',function(e){if(e.target&&(e.target.tagName==='IFRAME'||e.target.tagName==='FRAME'))loadedFrames.add(e.target);schedule();},true);"
                 + "var observer=new MutationObserver(schedule);"
                 + "if(document.documentElement)observer.observe(document.documentElement,{subtree:true,childList:true,attributes:true,characterData:true});"
                 + "var send=function(){try{var root=document.documentElement,body=document.body;if(!root||!body)return;"
                 + "var html=root.outerHTML||'',bodyHtml=body.innerHTML||'',text=(body.innerText||body.textContent||'');"
-                + "if(!html||html.length>5242880||html===lastSent||snapshots>=6)return;"
+                + "if(!html||html.length>5242880||html===lastSent||snapshots>=32)return;"
+                + "var frames=Array.from(document.querySelectorAll('iframe,frame'));"
+                + "var iframeSources=frames.map(function(f){var raw=f.getAttribute('src')||'',resolved='';try{resolved=raw?new URL(raw,location.href).href:'';}catch(e){}"
+                + "var srcdoc=f.getAttribute('srcdoc')||'';return {url:resolved,id:String(f.id||'').slice(0,100),name:String(f.name||'').slice(0,100),sandbox:f.hasAttribute('sandbox'),srcdocLength:srcdoc.length};}).filter(function(x){return x.url||x.srcdocLength>0;}).slice(0,40);"
+                + "var srcdocs=frames.map(function(f){var v=f.getAttribute('srcdoc')||'';return v.length>0&&v.length<=5242880?'<section class=\\\"medlist-srcdoc-capture\\\">'+v+'</section>':'';}).join('');"
+                + "if(srcdocs)bodyHtml+=srcdocs;"
                 + "var tables=Array.from(document.querySelectorAll('table')),rows=Array.from(document.querySelectorAll('tr'));"
                 + "var medicineRows=rows.filter(function(r){var c=r.querySelectorAll('td,th'),t=(r.innerText||r.textContent||'').trim();"
                 + "return r.classList.contains('item')||r.classList.contains('item-row')||"
@@ -559,21 +576,22 @@ public final class MainActivity extends Activity {
                 + "var u=new URL(location.href);var safeUrl=u.origin+u.pathname;"
                 + "var payload={kind:'document',id:session,frameId:frameId,url:safeUrl,title:(document.title||'').slice(0,160),"
                 + "readyState:document.readyState,html:html,bodyHtml:bodyHtml,tables:tables.length,rows:rows.length,"
-                + "medicineRows:medicineRows,mainFrame:top,textLength:text.length,frameCount:document.querySelectorAll('iframe,frame').length};"
+                + "medicineRows:medicineRows,mainFrame:top,textLength:text.length,frameCount:frames.length,iframeSources:iframeSources};"
                 + "window.SupplierCapture.postMessage(JSON.stringify(payload));lastSent=html;snapshots++;"
                 + "}catch(e){}};"
                 + "var tick=function(){try{if(document.readyState==='complete'){"
+                + "if(top&&!scrollDone&&Date.now()-scrollLastAt>450)driveScroll();"
                 + "var resources=performance.getEntriesByType('resource'),resourceCount=resources.length;"
                 + "if(resourceCount!==lastResourceCount){lastResourceCount=resourceCount;lastChange=Date.now();}"
                 + "if(Date.now()-lastChange>1800)send();"
                 + "var frames=Array.from(document.querySelectorAll('iframe,frame'));var allFramesLoaded=frames.every(function(f){try{return loadedFrames.has(f)||(f.contentDocument&&f.contentDocument.readyState==='complete');}catch(e){return loadedFrames.has(f);}});"
-                + "if(top&&document.readyState==='complete'&&!topDone&&Date.now()-started>10000&&Date.now()-lastChange>6500&&(allFramesLoaded||Date.now()-started>30000)){"
+                + "if(top&&scrollDone&&document.readyState==='complete'&&!topDone&&Date.now()-started>10000&&Date.now()-lastChange>6500&&(allFramesLoaded||Date.now()-started>40000)){"
                 + "topDone=true;window.SupplierCapture.postMessage(JSON.stringify({kind:'done',id:session}));}"
                 + "}}catch(e){}};"
                 + "window.addEventListener('load',schedule,{once:true});"
                 + "document.addEventListener('DOMContentLoaded',schedule,{once:true});"
                 + "window.addEventListener('pageshow',schedule,{once:true});"
-                + "window.__medListCaptureForce=function(){try{lastChange=0;send();if(top&&!topDone){topDone=true;window.SupplierCapture.postMessage(JSON.stringify({kind:'done',id:session}));}}catch(e){}};"
+                + "window.__medListCaptureForce=function(){try{if(top&&!scrollDone){window.scrollTo(0,Math.max(document.documentElement.scrollHeight,document.body.scrollHeight));scrollLastAt=0;}lastChange=Date.now();send();}catch(e){}};"
                 + "window.addEventListener('beforeunload',function(){try{observer.disconnect();}catch(e){}});"
                 + "setInterval(tick,500);tick();"
                 + "}catch(e){}})();";
@@ -595,15 +613,33 @@ public final class MainActivity extends Activity {
                         if (!"document".equals(kind)) return;
                         String documentUrl = data.optString("url", "");
                         java.net.URI documentUri = new java.net.URI(documentUrl);
-                        java.net.URI messageOrigin = new java.net.URI(origin.toString());
-                        if (!validPublicSupplierUri(documentUri) ||
-                            !"https".equalsIgnoreCase(messageOrigin.getScheme()) ||
-                            !messageOrigin.getHost().equalsIgnoreCase(documentUri.getHost())) return;
+                        if (!validPublicSupplierUri(documentUri)) return;
                         String documentHost = documentUri.getHost().toLowerCase(Locale.ROOT);
+                        if (mainFrame) {
+                            JSONArray sources = data.optJSONArray("iframeSources");
+                            if (sources != null) for (int si = 0; si < sources.length(); si++) {
+                                JSONObject source = sources.optJSONObject(si);
+                                if (source == null) continue;
+                                String frameUrl = source.optString("url", "");
+                                try {
+                                    java.net.URI frameUri = new java.net.URI(frameUrl);
+                                    if (validPublicSupplierUri(frameUri))
+                                        knownFrameHosts.add(normalizeCaptureHost(frameUri.getHost()));
+                                } catch (Exception ignored) {}
+                            }
+                        }
+                        java.net.URI messageOrigin = new java.net.URI(origin.toString());
+                        boolean originMatchesDocument = "https".equalsIgnoreCase(messageOrigin.getScheme()) &&
+                            messageOrigin.getHost() != null &&
+                            messageOrigin.getHost().equalsIgnoreCase(documentUri.getHost());
+                        boolean declaredOpaqueFrame = !mainFrame && "null".equalsIgnoreCase(origin.toString()) &&
+                            knownFrameHosts.contains(normalizeCaptureHost(documentHost));
+                        if (!originMatchesDocument && !declaredOpaqueFrame) return;
                         int tables = data.optInt("tables", 0);
                         int medicineRows = data.optInt("medicineRows", 0);
+                        boolean declaredFrame = knownFrameHosts.contains(normalizeCaptureHost(documentHost));
                         if (!mainFrame && !sameSupplierSite(documentHost, supplierRoot) &&
-                            (tables < 1 || medicineRows < 1)) return;
+                            !declaredFrame && (tables < 1 || medicineRows < 1)) return;
                         String frameId = data.optString("frameId", "");
                         String html = data.optString("html", "");
                         String bodyHtml = data.optString("bodyHtml", "");
