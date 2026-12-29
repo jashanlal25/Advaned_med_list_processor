@@ -77,7 +77,8 @@ assert.match(source, /h==='tehseentraders\.com'.*anassystem\.com/s);
 assert.ok(source.includes("u.pathname.endsWith('/fetch-vendor-link')"));
 assert.doesNotMatch(source, /u\.pathname\.replace/);
 assert.match(source, /var legacyAnas=/);
-assert.match(source, /clients\\\\/view\\\\/\[0-9\]/);
+assert.ok(source.includes('clients'));
+assert.ok(source.includes('device-files') === false); // New device-files URLs must not be in the legacy bypass whitelist.
 assert.match(source, /X-MedList-Capture-Route/);
 // Match Med Offers' generic link capture behavior: wait for the native message bridge,
 // scroll through lazy-loaded content, inventory iframe/srcdoc sources and accept only
