@@ -140,7 +140,7 @@ const bridgeStart = source.indexOf('String genericFetchBridge =');
 const bridgeEnd = source.indexOf('WebViewCompat.addDocumentStartJavaScript(web, genericFetchBridge', bridgeStart);
 assert.ok(bridgeStart >= 0 && bridgeEnd > bridgeStart, 'generic fetch bridge block must exist');
 const bridgeBlock = source.slice(bridgeStart, bridgeEnd);
-const javaLiterals = [...bridgeBlock.matchAll(/(?:String genericFetchBridge\\s*=\\s*|\\+\\s*)"((?:\\\\.|[^"\\\\])*)"/g)];
+const javaLiterals = [...bridgeBlock.matchAll(/(?:String genericFetchBridge\s*=\s*|\+\s*)"((?:\\.|[^"\\])*)"/g)];
 assert.ok(javaLiterals.length > 5, 'generic fetch bridge fragments must be found');
 const bridgeScript = javaLiterals.map(match => decodeJavaString(match[1])).join('');
 assert.doesNotThrow(() => new vm.Script(bridgeScript), 'Java-decoded generic fetch bridge must be valid JavaScript');
