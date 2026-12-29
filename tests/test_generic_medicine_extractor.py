@@ -116,6 +116,33 @@ class GenericMedicineExtractorTests(unittest.TestCase):
         self.assertEqual({row["name"] for row in rows},
                          {"Calamox 625Mg", "Azomax 250Mg"})
 
+    def test_native_archive_can_parse_item_and_item_row_classes_flexibly(self):
+        html = """<html><body><article class="medlist-document" data-medlist-supplier="supplier.test">
+        <div class="medlist-parsed-body"><table>
+        <tr><th>Code</th><th>Medicine Name</th><th>Offer</th><th>Trade Price</th></tr>
+        <tr class="item"><td>AB-11</td><td>CALAMOX 625MG</td><td>12%</td><td>250.00</td></tr>
+        <tr class="item-row"><td>AB-12</td><td>AZOMAX 250MG</td><td>10+1</td><td>180.00</td></tr>
+        </table></div></article></body></html>"""
+        rows, _ = extract_generic_medicine_rows(html, include_known_row_classes=True)
+        self.assertEqual({row["name"] for row in rows},
+                         {"CALAMOX 625MG", "AZOMAX 250MG"})
+        self.assertEqual({row["code"] for row in rows}, {"AB-11", "AB-12"})
+
+    def test_native_archive_reads_data_attributes_from_item_row(self):
+        html = """<article class="medlist-document"><table>
+        <tr class="item-row" data-name="CALAMOX 625MG" data-code="MED-22"
+        data-tp="250.00" data-disc="0" data-bonus="10+1" data-tax="18">
+        <td class="cell-name">CALAMOX 625MG</td></tr>
+        </table></article>"""
+        rows, _ = extract_generic_medicine_rows(html, include_known_row_classes=True)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["name"], "CALAMOX 625MG")
+        self.assertEqual(rows[0]["code"], "MED-22")
+        self.assertEqual(rows[0]["discount"], "0")
+        self.assertEqual(rows[0]["bonus"], "10+1")
+        self.assertEqual(rows[0]["tp"], "250.00")
+        self.assertEqual(rows[0]["tax"], "18")
+
     def test_bonus_only_column_does_not_become_a_discount(self):
         html = """<table><tr><th>Medicine</th><th>Trade Price</th><th>Bonus Scheme</th></tr>
         <tr><td>CALAMOX 625MG</td><td>200</td><td>10+1</td></tr></table>"""
