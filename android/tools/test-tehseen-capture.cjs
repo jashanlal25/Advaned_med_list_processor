@@ -192,7 +192,7 @@ const captureStart = source.indexOf('String captureScript =');
 const captureEnd = source.indexOf('WebViewCompat.addWebMessageListener(capture', captureStart);
 assert.ok(captureStart >= 0 && captureEnd > captureStart, 'native capture script must exist');
 const captureBlock = source.slice(captureStart, captureEnd);
-const captureParts = [...captureBlock.matchAll(/(?:String captureScript\\s*=\\s*|\\+\\s*)"((?:\\\\.|[^"\\\\])*)"/g)];
+const captureParts = [...captureBlock.matchAll(/(?:String captureScript\s*=\s*|\+\s*)"((?:\\.|[^"\\])*)"/g)];
 assert.ok(captureParts.length > 20, 'capture script string fragments must be found');
 const captureScript = captureParts.map(m => decodeJavaString(m[1])).join('').replace('var session=;', "var session='ci-session';");
 assert.doesNotThrow(() => new vm.Script(captureScript), 'Java-decoded native capture script must be valid JavaScript');
