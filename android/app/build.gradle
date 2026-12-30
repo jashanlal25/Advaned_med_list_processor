@@ -7,8 +7,8 @@ android {
         applicationId 'com.medlist.nativeapp.preview'
         minSdk 26
         targetSdk 35
-        versionCode 23
-        versionName '1.5.13-trial'
+        versionCode 24
+        versionName '1.5.14-trial'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
