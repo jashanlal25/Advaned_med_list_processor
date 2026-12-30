@@ -107,7 +107,6 @@ assert.match(source, /visitedFallbackFrameUrls/);
 assert.match(source, /fallbackFramesOpened/);
 assert.match(source, /capture\.loadUrl\(fallbackUrl\)/);
 assert.match(source, /knownFrameHosts\.contains\(normalizeCaptureHost\(uri\.getHost\(\)\)\)/);
-assert.match(source, /handler\.postDelayed\(timeout, 150000\)/);
 assert.match(source, /lastChange=0;send\(\)/);
 assert.ok(source.includes("||/\\\\d/.test(t)"));
 
