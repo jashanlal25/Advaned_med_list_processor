@@ -665,7 +665,7 @@ public final class MainActivity extends Activity {
                 + "if(resourceCount!==lastResourceCount){lastResourceCount=resourceCount;lastChange=Date.now();}"
                 + "if(Date.now()-lastChange>900)send();"
                 + "var frames=Array.from(document.querySelectorAll('iframe,frame'));var allFramesLoaded=frames.every(function(f){try{return loadedFrames.has(f)||(f.contentDocument&&f.contentDocument.readyState==='complete');}catch(e){return loadedFrames.has(f);}});"
-                + "if(top&&scrollDone&&!topDone&&Date.now()-started>8000&&((allFramesLoaded&&Date.now()-lastChange>4500)||Date.now()-started>45000)){"
+                + "if(top&&scrollDone&&!topDone&&Date.now()-started>8000&&((allFramesLoaded&&Date.now()-lastChange>2500)||Date.now()-started>45000)){"
                 + "send();topDone=true;window.SupplierCapture.postMessage(JSON.stringify({kind:'done',id:session,readyState:document.readyState,frames:frames.length}));}"
                 + "}}catch(e){try{window.SupplierCapture.postMessage(JSON.stringify({kind:'script-error',id:session,error:String(e).slice(0,200)}));}catch(x){}}};"
                 + "window.addEventListener('load',function(){schedule();if(top){lastChange=0;send();}},{once:true});"
@@ -695,7 +695,7 @@ public final class MainActivity extends Activity {
                             if (!mainFrame) return;
                             topDone[0] = true;
                             handler.removeCallbacks(finish[0]);
-                            handler.postDelayed(finish[0], 6500);
+                            handler.postDelayed(finish[0], 2500);
                             return;
                         }
                         if (!"document".equals(kind)) {
