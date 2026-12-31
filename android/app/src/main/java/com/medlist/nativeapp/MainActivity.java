@@ -730,7 +730,12 @@ public final class MainActivity extends Activity {
                             messageOrigin.getHost().equalsIgnoreCase(documentUri.getHost());
                         boolean declaredOpaqueFrame = !mainFrame && "null".equalsIgnoreCase(origin.toString()) &&
                             knownFrameHosts.contains(normalizeCaptureHost(documentHost));
-                        if (!originMatchesDocument && !declaredOpaqueFrame) {
+                        // Android WebView may report a null source origin for an otherwise
+                        // trusted main-frame message. The isolated capture WebView has already
+                        // validated its navigation target; bind main-frame messages to that
+                        // approved supplier site instead of rejecting them on sourceOrigin alone.
+                        boolean trustedMainFrame = mainFrame && sameSupplierSite(documentHost, supplierRoot);
+                        if (!originMatchesDocument && !declaredOpaqueFrame && !trustedMainFrame) {
                             lastRejectReason[0] = "origin_mismatch";
                             return;
                         }
