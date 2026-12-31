@@ -1210,14 +1210,16 @@
 
             if (isHtml) {
                 const doc = new DOMParser().parseFromString(text, 'text/html');
-                const headings = Array.from(doc.querySelectorAll('h1,h2,h3')).slice(0, 30);
-                for (const node of headings) {
+                // Prefer an explicit supplier/vendor label over the published-list
+                // title or hosting site's branding (e.g. SSD MEDICOS vs Suleman Traders).
+                const labeledElements = Array.from(doc.querySelectorAll('td,th,p,div,center,strong,b')).slice(0, 120);
+                for (const node of labeledElements) {
                     const candidate = clean(node.textContent);
-                    if (looksLikeVendor(candidate)) return candidate;
+                    const labelMatch = candidate.match(/^(?:vendor|supplier|company|shop)\s*:\s*(.+)$/i);
+                    if (labelMatch && looksLikeVendor(labelMatch[1])) return clean(labelMatch[1]);
                 }
 
-                // Make HTML exports store the supplier in OFFLINE_META.shopTitle.
-                // Read that property as inert text; never evaluate the script.
+                // Prefer explicit offline supplier metadata before decorative headings.
                 const scripts = Array.from(doc.querySelectorAll('script'));
                 for (const script of scripts) {
                     const source = script.textContent || '';
@@ -1226,6 +1228,12 @@
                         const candidate = clean(metaMatch[2]);
                         if (looksLikeVendor(candidate)) return candidate;
                     }
+                }
+
+                const headings = Array.from(doc.querySelectorAll('h1,h2,h3')).slice(0, 30);
+                for (const node of headings) {
+                    const candidate = clean(node.textContent);
+                    if (looksLikeVendor(candidate)) return candidate;
                 }
 
                 const earlyElements = Array.from(doc.querySelectorAll('td,th,p,div,center,strong,b')).slice(0, 60);
