@@ -97,10 +97,15 @@ public final class MainActivity extends Activity {
                 + "if(window.__MEDLIST_GENERIC_FETCH_INSTALLED__)return;window.__MEDLIST_GENERIC_FETCH_INSTALLED__=true;"
                 + "var originalFetch=window.fetch.bind(window),pending=new Map(),seq=0;"
                 + "var unavailable=function(){return new Response(JSON.stringify({error:'Android native supplier capture bridge is unavailable. Reopen the Med List Trial app and retry.'}),{status:503,headers:{'Content-Type':'application/json'}});};"
-                + "if(bridge)bridge.onmessage=function(event){try{var data=JSON.parse(event.data),p=pending.get(data.id);if(!p)return;pending.delete(data.id);"
-                + "if(data.error){p.resolve(new Response(JSON.stringify({error:data.error}),{status:400,headers:{'Content-Type':'application/json'}}));return;}"
-                + "var host=(new URL(p.url)).hostname.toLowerCase();var safe=host.replace(/[^a-z0-9.-]/g,'_').slice(0,80);"
-                + "var headers={'Content-Type':'text/html','X-MedList-Filename':'SUPPLIER_'+safe+'_'+Date.now()+'.HTM','X-MedList-Row-Count':String(data.count||0),'X-MedList-Capture-Route':'android-native'};"
+                + "var showGenericStatus=function(host,stage,detail,isError){try{var el=document.getElementById('vendorLinkStatus');if(!el)return;el.textContent='Route: GENERIC — '+stage+' '+host+(detail?' · '+detail:'');el.style.display='block';el.style.color=isError?'#dc3545':'#198754';}catch(e){}};"
+                + "var rewriteLegacyGenericStatus=function(){try{var state=window.__MEDLIST_GENERIC_CAPTURE_ACTIVE__;if(!state)return;var el=document.getElementById('vendorLinkStatus');if(!el)return;var t=el.textContent||'';if(/^Downloading and checking the Anas System offer/i.test(t)){showGenericStatus(state.host,'capture started for','waiting for supplier documents and frames',false);return;}var match=t.match(/^Captured\\s+(\\d+)\\s+ANAS\\s+medicine rows/i);if(match)showGenericStatus(state.host,'capture completed for',match[1]+' medicine rows saved to Files ready',false);}catch(e){}};"
+                + "var installGenericStatusObserver=function(){try{if(!document.documentElement||!window.MutationObserver||window.__MEDLIST_GENERIC_STATUS_OBSERVER__)return;window.__MEDLIST_GENERIC_STATUS_OBSERVER__=true;new MutationObserver(rewriteLegacyGenericStatus).observe(document.documentElement,{subtree:true,childList:true,characterData:true});rewriteLegacyGenericStatus();}catch(e){}};"
+                + "if(document.documentElement)installGenericStatusObserver();else document.addEventListener('DOMContentLoaded',installGenericStatusObserver,{once:true});"
+                + "if(bridge)bridge.onmessage=function(event){try{var data=JSON.parse(event.data),p=pending.get(data.id);if(!p)return;if(data.state==='started'){showGenericStatus(p.host,'capture running for','waiting for dynamic content and iframe documents',false);return;}pending.delete(data.id);"
+                + "if(data.error){showGenericStatus(p.host,'capture failed for',data.error,true);p.resolve(new Response(JSON.stringify({error:data.error}),{status:400,headers:{'Content-Type':'application/json'}}));return;}"
+                + "var count=Number(data.count||0);if(typeof data.html!=='string'||!data.html.length||!Number.isInteger(count)||count<1){var error='Native generic capture returned no medicine rows.';showGenericStatus(p.host,'capture failed for',error,true);p.resolve(new Response(JSON.stringify({error:error}),{status:422,headers:{'Content-Type':'application/json'}}));return;}"
+                + "showGenericStatus(p.host,'capture completed for',count+' medicine rows detected',false);var safe=p.host.replace(/[^a-z0-9.-]/g,'_').slice(0,80);"
+                + "var headers={'Content-Type':'text/html','X-MedList-Filename':'SUPPLIER_'+safe+'_'+Date.now()+'.HTM','X-MedList-Row-Count':String(count),'X-MedList-Capture-Route':'GENERIC','X-MedList-Capture-Source':'android-native'};"
                 + "p.resolve(new Response(data.html,{status:200,headers:headers}));}catch(e){}};"
                 + "window.fetch=function(input,init){var raw=typeof input==='string'?input:(input&&input.url)||'';var u;"
                 + "try{u=new URL(raw,location.href);}catch(e){return originalFetch(input,init);}"
@@ -111,13 +116,15 @@ public final class MainActivity extends Activity {
                 + "return readBody.then(function(body){var payload;try{payload=JSON.parse(body);}catch(e){return originalFetch(input,init);}"
                 + "var target;try{target=new URL(payload.url);}catch(e){return originalFetch(input,init);}"
                 + "var h=target.hostname.toLowerCase(),p=target.pathname,q=target.search;"
-                + "var legacyTehseen=h==='tehseentraders.com'||h==='www.tehseentraders.com';"
-                + "var legacyAnas=(h==='anassystem.com'&&/^\\/dotnetclients\\/s\\/[A-Za-z0-9_-]{8,128}$/.test(p)&&!q)||"
-                + "(h==='anas-system.com'&&/^\\/clients\\/view\\/[0-9]{1,20}\\/[A-Fa-f0-9]{32}$/.test(p)&&/^\\?expires=[0-9]{1,12}$/.test(q));"
-                + "if(legacyTehseen||legacyAnas)return originalFetch(input,init);"
-                + "var id='legacy-capture-'+Date.now()+'-'+(++seq);return new Promise(function(resolve){pending.set(id,{resolve:resolve,url:target.href});"
-                + "try{bridge.postMessage(JSON.stringify({action:'capture',id:id,url:target.href}));}catch(e){pending.delete(id);resolve(new Response(JSON.stringify({error:'Could not contact Android supplier capture engine: '+String(e&&e.message||e)}),{status:503,headers:{'Content-Type':'application/json'}}));}"
-                + "setTimeout(function(){var p=pending.get(id);if(p){pending.delete(id);p.resolve(new Response(JSON.stringify({error:'Supplier capture timed out. Please retry.'}),{status:408,headers:{'Content-Type':'application/json'}}));}},78000);});"
+                + "var legacyTehseen=target.protocol==='https:'&&(h==='tehseentraders.com'||h==='www.tehseentraders.com')&&p==='/offer-upload/index.php'&&!target.username&&!target.password&&(!target.port||target.port==='443');"
+                + "var legacyAnas=(target.protocol==='https:'&&h==='anassystem.com'&&/^\\/dotnetclients\\/s\\/[A-Za-z0-9_-]{8,128}$/.test(p)&&!q&&!target.username&&!target.password)||"
+                + "(target.protocol==='https:'&&h==='anas-system.com'&&/^\\/clients\\/view\\/[0-9]{1,20}\\/[A-Fa-f0-9]{32}$/.test(p)&&/^\\?expires=[0-9]{1,12}$/.test(q)&&!target.username&&!target.password);"
+                + "if(legacyTehseen||legacyAnas){window.__MEDLIST_GENERIC_CAPTURE_ACTIVE__=null;return originalFetch(input,init);}"
+                + "var id='legacy-capture-'+Date.now()+'-'+(++seq),host=h;window.__MEDLIST_GENERIC_CAPTURE_ACTIVE__={id:id,host:host};showGenericStatus(host,'capture starting for','preparing Android native capture',false);"
+                + "if(!bridge){showGenericStatus(host,'capture failed for','Android native supplier bridge is unavailable',true);return Promise.resolve(unavailable());}"
+                + "return new Promise(function(resolve){pending.set(id,{resolve:resolve,url:target.href,host:host});"
+                + "try{bridge.postMessage(JSON.stringify({action:'capture',id:id,url:target.href}));}catch(e){pending.delete(id);var error='Could not contact Android supplier capture engine: '+String(e&&e.message||e);showGenericStatus(host,'capture failed for',error,true);resolve(new Response(JSON.stringify({error:error}),{status:503,headers:{'Content-Type':'application/json'}}));}"
+                + "setTimeout(function(){var p=pending.get(id);if(p){pending.delete(id);var error='Supplier capture timed out. Please retry.';showGenericStatus(p.host,'capture failed for',error,true);p.resolve(new Response(JSON.stringify({error:error}),{status:408,headers:{'Content-Type':'application/json'}}));}},78000);});"
                 + "});};};install();}catch(e){}})();";
             WebViewCompat.addDocumentStartJavaScript(web, genericFetchBridge,
                 Collections.singleton(ShareUpload.ORIGIN));
@@ -400,13 +407,14 @@ public final class MainActivity extends Activity {
                 throw new IOException("Use a public HTTPS supplier offer link.");
             supplierRoot = normalizeCaptureHost(uri.getHost());
         } catch (Exception e) {
-            sendTehseenError(reply, "", e instanceof IOException ? e.getMessage() :
+            sendGenericCaptureError(reply, "", e instanceof IOException ? e.getMessage() :
                 "Invalid supplier offer link. Use a public HTTPS URL.");
             return;
         }
 
         final String captureId = requestId;
         runOnUiThread(() -> {
+            sendGenericCaptureProgress(reply, captureId, supplierRoot);
             final WebView capture = new WebView(this);
             final Handler handler = new Handler(Looper.getMainLooper());
             final Map<String, JSONObject> documents = new LinkedHashMap<>();
@@ -462,7 +470,7 @@ public final class MainActivity extends Activity {
 
             if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) ||
                 !WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
-                sendTehseenError(reply, captureId,
+                sendGenericCaptureError(reply, captureId,
                     "This Android System WebView is too old for supplier capture. Update Android System WebView and retry.");
                 cleanup.run();
                 return;
@@ -518,7 +526,7 @@ public final class MainActivity extends Activity {
                         + "\\nnetworkSignals=" + networkSignals.toString()
                         + "\\niframeFallbackCandidates=" + fallbackFrameUrls.size()
                         + "\\ndocumentsStored=" + documents.size();
-                    sendTehseenError(reply, captureId,
+                    sendGenericCaptureError(reply, captureId,
                         "No supplier document was captured. Diagnostic details:\\n" + diagnostic);
                     cleanup.run();
                     return;
@@ -564,7 +572,7 @@ public final class MainActivity extends Activity {
                     if (archive.length() > 22 * 1024 * 1024)
                         throw new IOException("Captured supplier archive exceeds the supported file size.");
                     if (medicineRows < 1) {
-                        sendTehseenError(reply, captureId,
+                        sendGenericCaptureError(reply, captureId,
                             "Captured " + documents.size() + " page documents and " + totalTables +
                             " tables, but no medicine rows were identified. The supplier may use an unsupported layout.");
                         cleanup.run();
@@ -587,13 +595,16 @@ public final class MainActivity extends Activity {
                         .append(diagnosticsB64).append("\">");
                     JSONObject response = new JSONObject();
                     response.put("id", captureId);
+                    response.put("state", "completed");
+                    response.put("route", "GENERIC");
+                    response.put("supplierHost", supplierRoot);
                     response.put("count", medicineRows);
                     response.put("html", archive.toString());
                     response.put("diagnostics", diagnostics);
                     reply.postMessage(response.toString());
                     cleanup.run();
                 } catch (Exception e) {
-                    sendTehseenError(reply, captureId, e instanceof IOException ?
+                    sendGenericCaptureError(reply, captureId, e instanceof IOException ?
                         e.getMessage() : "Could not assemble the supplier HTML archive.");
                     cleanup.run();
                 }
@@ -601,7 +612,7 @@ public final class MainActivity extends Activity {
 
             final Runnable timeout = () -> {
                 if (finished[0]) return;
-                sendTehseenError(reply, captureId,
+                sendGenericCaptureError(reply, captureId,
                     documents.isEmpty() ? "Supplier page timed out before its documents loaded." :
                     "Supplier page timed out while waiting for dynamic content and iframe documents.");
                 cleanup.run();
@@ -775,7 +786,7 @@ public final class MainActivity extends Activity {
                             for (JSONObject saved : documents.values())
                                 currentBytes += saved.optString("html", "").length();
                             if (currentBytes > 9 * 1024 * 1024) {
-                                sendTehseenError(reply, captureId, "Supplier HTML archive exceeds the 9 MB source limit.");
+                                sendGenericCaptureError(reply, captureId, "Supplier HTML archive exceeds the 9 MB source limit.");
                                 cleanup.run();
                                 return;
                             }
@@ -812,7 +823,7 @@ public final class MainActivity extends Activity {
                             (sameSupplierSite(uri.getHost(), supplierRoot) ||
                              knownFrameHosts.contains(normalizeCaptureHost(uri.getHost())))) return false;
                     } catch (Exception ignored) {}
-                    sendTehseenError(reply, captureId,
+                    sendGenericCaptureError(reply, captureId,
                         "Supplier page redirected outside its original website. Capture was stopped for safety.");
                     cleanup.run();
                     return true;
@@ -824,12 +835,12 @@ public final class MainActivity extends Activity {
                         if (!validPublicSupplierUri(uri) ||
                             (!sameSupplierSite(uri.getHost(), supplierRoot) &&
                              !knownFrameHosts.contains(normalizeCaptureHost(uri.getHost())))) {
-                            sendTehseenError(reply, captureId,
+                            sendGenericCaptureError(reply, captureId,
                                 "Supplier page redirected outside its original website. Capture was stopped for safety.");
                             cleanup.run();
                         }
                     } catch (Exception e) {
-                        sendTehseenError(reply, captureId, "Supplier page URL is invalid.");
+                        sendGenericCaptureError(reply, captureId, "Supplier page URL is invalid.");
                         cleanup.run();
                     }
                 }
@@ -881,7 +892,7 @@ public final class MainActivity extends Activity {
 
                 @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                     if (request.isForMainFrame() && !finished[0]) {
-                        sendTehseenError(reply, captureId,
+                        sendGenericCaptureError(reply, captureId,
                             "Supplier page could not load. Check that the HTTPS offer link is still available.");
                         cleanup.run();
                     }
@@ -900,7 +911,7 @@ public final class MainActivity extends Activity {
             });
             busy = true;
             toolbar.setVisibility(View.VISIBLE);
-            status.setText("Loading supplier documents and waiting for dynamic content…");
+            status.setText("GENERIC route: Loading supplier documents and waiting for dynamic content…");
             capture.loadUrl(target);
         });
     }
@@ -1197,6 +1208,28 @@ public final class MainActivity extends Activity {
             });
             capture.loadUrl(target);
         });
+    }
+
+    private void sendGenericCaptureProgress(androidx.webkit.JavaScriptReplyProxy reply, String id, String host) {
+        try {
+            JSONObject response = new JSONObject();
+            response.put("id", id);
+            response.put("state", "started");
+            response.put("route", "GENERIC");
+            response.put("supplierHost", host);
+            reply.postMessage(response.toString());
+        } catch (JSONException ignored) {}
+    }
+
+    private void sendGenericCaptureError(androidx.webkit.JavaScriptReplyProxy reply, String id, String message) {
+        try {
+            JSONObject response = new JSONObject();
+            response.put("id", id);
+            response.put("state", "failed");
+            response.put("route", "GENERIC");
+            response.put("error", message);
+            reply.postMessage(response.toString());
+        } catch (JSONException ignored) {}
     }
 
     private void sendTehseenError(androidx.webkit.JavaScriptReplyProxy reply, String id, String message) {
