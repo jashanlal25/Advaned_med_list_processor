@@ -1526,22 +1526,28 @@
             }
             fetchVendorLinkBtn.disabled = true;
             fetchVendorLinkBtn.textContent = 'Fetching…';
+            // Clear any previous supplier's status immediately. This prevents a
+            // stale "Anas System" message from remaining visible for a new URL.
+            setVendorLinkStatus('Checking supplier link and selecting the correct capture route…', false);
             try {
                 let file;
                 let capturedRowCount = 0;
                 let captureDiagnostics = null;
                 let vendorLabel = 'Supplier';
+                let captureRoute = 'GENERIC';
                 if (isTehseenOfferUrl(url)) {
+                    captureRoute = 'TEHSEEN';
                     vendorLabel = 'Tehseen';
-                    setVendorLinkStatus('Opening Tehseen on this device and reading its medicine rows…', false);
+                    setVendorLinkStatus('Route: TEHSEEN — opening ' + new URL(url).hostname.toLowerCase() + ' and reading its medicine rows…', false);
                     const captured = await captureTehseenOffer(url);
                     if (!captured.html || !captured.count) throw new Error('No medicine rows were captured from Tehseen.');
                     capturedRowCount = captured.count;
                     file = new File([captured.html], 'TEHSEEN_OFFER_' + Date.now() + '.HTM',
                         {type:'text/html', lastModified:Date.now()});
                 } else if (isAnasSystemOfferUrl(url)) {
+                    captureRoute = 'ANAS';
                     vendorLabel = 'Anas System';
-                    setVendorLinkStatus('Downloading and checking the Anas System offer…', false);
+                    setVendorLinkStatus('Route: ANAS — downloading and checking the Anas System offer…', false);
                     const response = await fetch('/fetch-vendor-link', {
                         method: 'POST', headers: {'Content-Type': 'application/json'},
                         body: JSON.stringify({url: url}), cache: 'no-store'
@@ -1559,9 +1565,10 @@
                         throw new Error('The supplier file was downloaded, but no medicine-row count was returned. Please retry.');
                     file = new File([blob], filename, {type:'text/html', lastModified:0});
                 } else {
+                    captureRoute = 'GENERIC';
                     const supplierHost = new URL(url).hostname.toLowerCase();
                     vendorLabel = supplierHost;
-                    setVendorLinkStatus('Opening ' + supplierHost + ' in the isolated capture engine. Waiting for the page and relevant frames to finish loading…', false);
+                    setVendorLinkStatus('Route: GENERIC — opening ' + supplierHost + ' in the isolated capture engine. Waiting for the page and relevant frames to finish loading…', false);
                     const captured = await captureGenericSupplier(url);
                     if (!captured.html || !captured.count)
                         throw new Error('The supplier page was captured, but no medicine rows were detected.');
@@ -1582,13 +1589,13 @@
                 }
                 setVendorLinkStatus(
                     capturedRowCount
-                        ? 'Captured ' + capturedRowCount + ' ' + vendorLabel + ' medicine rows' + detail +
+                        ? 'Route: ' + captureRoute + ' · Captured ' + capturedRowCount + ' ' + vendorLabel + ' medicine rows' + detail +
                           ' and saved the complete HTML archive in Files ready. You can now press Process.'
                         : 'Offer saved in Files ready. You can now press Process.',
                     false
                 );
             } catch (error) {
-                setVendorLinkStatus(error && error.message ? error.message : 'Could not import this supplier link.', true);
+                setVendorLinkStatus('Supplier link import failed: ' + (error && error.message ? error.message : 'Could not import this supplier link.'), true);
             } finally {
                 fetchVendorLinkBtn.disabled = false;
                 fetchVendorLinkBtn.textContent = 'Fetch & Save';
