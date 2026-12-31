@@ -766,7 +766,40 @@ public final class MainActivity extends Activity {
                 }
 
                 @Override public void onPageFinished(WebView view, String url) {
+                    // Fallback: if document-start messaging did not deliver the main document,
+                    // snapshot it directly from the finished WebView instead of failing empty.
+                    try {
+                        java.net.URI finishedUri = new java.net.URI(url);
+                        if (validPublicSupplierUri(finishedUri) &&
+                            sameSupplierSite(finishedUri.getHost(), supplierRoot)) {
+                            boolean hasMainDocument = false;
+                            synchronized (documents) {
+                                for (JSONObject saved : documents.values()) {
+                                    if (saved.optBoolean("mainFrame")) { hasMainDocument = true; break; }
+                                }
+                            }
+                            if (!hasMainDocument) {
+                                String fallbackId = JSONObject.quote(captureId);
+                                String fallbackJs = "(function(){try{if(!window.SupplierCapture)return;" +
+                                    "var d=document,html=d.documentElement?d.documentElement.outerHTML:''," +
+                                    "body=d.body?d.body.innerHTML:'',text=(d.body?d.body.innerText:'').slice(0,1200000)," +
+                                    "tables=d.querySelectorAll('table').length,rows=d.querySelectorAll('tr').length," +
+                                    "medicineRows=0;try{medicineRows=Array.from(d.querySelectorAll('tr')).filter(function(r){" +
+                                    "var c=r.querySelectorAll('td,th'),t=(r.innerText||r.textContent||'').trim();" +
+                                    "return c.length>=2&&/[A-Za-z]{3}/.test(t)&&(/%|\\\\b\\\\d+\\\\s*\\\\+\\\\s*\\\\d+\\\\b|\\\\b(?:rs|pkr|tp)\\\\b/i.test(t)||c.length>=3);" +
+                                    "}).length;}catch(e){}" +
+                                    "var frames=Array.from(d.querySelectorAll('iframe,frame')).map(function(f){return {url:f.src||''};});" +
+                                    "window.SupplierCapture.postMessage(JSON.stringify({kind:'document',id:" + fallbackId +
+                                    ",frameId:'native-fallback-main',url:location.origin+location.pathname,title:(d.title||'')," +
+                                    "html:html,bodyHtml:body,tables:tables,rows:rows,medicineRows:medicineRows," +
+                                    "mainFrame:true,textLength:text.length,frameCount:frames.length,iframeSources:frames}));" +
+                                    "}catch(e){}})();";
+                                view.evaluateJavascript(fallbackJs, null);
+                            }
+                        }
+                    } catch (Exception ignored) {}
                     // DOM readiness is controlled by the injected stability monitor,
+                    // not by onPageFinished alone. This only handles slow script startup.
                     // not by onPageFinished alone. This only handles slow script startup.
                     handler.postDelayed(() -> {
                         if (!finished[0] && !topDone[0])
