@@ -791,7 +791,7 @@ public final class MainActivity extends Activity {
                         }
                         if (topDone[0]) {
                             handler.removeCallbacks(finish[0]);
-                            handler.postDelayed(finish[0], 6500);
+                            handler.postDelayed(finish[0], 2500);
                         }
                     } catch (Exception error) {
                         lastRejectReason[0] = "exception:" + error.getClass().getSimpleName() +
