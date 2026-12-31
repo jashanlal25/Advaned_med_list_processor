@@ -420,6 +420,11 @@ public final class MainActivity extends Activity {
             final String[] lastPageTitle = {""};
             final String[] lastReadyState = {""};
             final String[] lastCaptureScriptError = {""};
+            final String[] lastRejectReason = {""};
+            final String[] lastMessageOrigin = {""};
+            final String[] lastDocumentUrl = {""};
+            final String[] lastFrameFlag = {""};
+            final String[] lastHtmlInfo = {""};
             final boolean[] finished = {false};
             final boolean[] topDone = {false};
             final Runnable[] finish = new Runnable[1];
@@ -504,6 +509,11 @@ public final class MainActivity extends Activity {
                         + ", documents=" + captureMessageCounts[1]
                         + ", done=" + captureMessageCounts[2]
                         + "\\nfallbackSnapshotAttempted=" + fallbackSnapshotAttempted[0]
+                        + "\\nlastRejectReason=" + lastRejectReason[0]
+                        + "\\nlastMessageOrigin=" + lastMessageOrigin[0]
+                        + "\\nlastDocumentUrl=" + safeCaptureUrl(lastDocumentUrl[0])
+                        + "\\nlastFrameFlag=" + lastFrameFlag[0]
+                        + "\\nlastHtmlInfo=" + lastHtmlInfo[0]
                         + "\\nscriptError=" + (lastCaptureScriptError[0].isEmpty() ? "none" : lastCaptureScriptError[0])
                         + "\\nnetworkSignals=" + networkSignals.toString()
                         + "\\niframeFallbackCandidates=" + fallbackFrameUrls.size()
@@ -686,8 +696,14 @@ public final class MainActivity extends Activity {
                         lastPageTitle[0] = data.optString("title", lastPageTitle[0]);
                         lastReadyState[0] = data.optString("readyState", lastReadyState[0]);
                         String documentUrl = data.optString("url", "");
+                        lastDocumentUrl[0] = documentUrl;
+                        lastMessageOrigin[0] = origin.toString();
+                        lastFrameFlag[0] = String.valueOf(mainFrame);
                         java.net.URI documentUri = new java.net.URI(documentUrl);
-                        if (!validPublicSupplierUri(documentUri)) return;
+                        if (!validPublicSupplierUri(documentUri)) {
+                            lastRejectReason[0] = "invalid_public_document_url";
+                            return;
+                        }
                         String documentHost = documentUri.getHost().toLowerCase(Locale.ROOT);
                         if (mainFrame) {
                             JSONArray sources = data.optJSONArray("iframeSources");
@@ -714,17 +730,29 @@ public final class MainActivity extends Activity {
                             messageOrigin.getHost().equalsIgnoreCase(documentUri.getHost());
                         boolean declaredOpaqueFrame = !mainFrame && "null".equalsIgnoreCase(origin.toString()) &&
                             knownFrameHosts.contains(normalizeCaptureHost(documentHost));
-                        if (!originMatchesDocument && !declaredOpaqueFrame) return;
+                        if (!originMatchesDocument && !declaredOpaqueFrame) {
+                            lastRejectReason[0] = "origin_mismatch";
+                            return;
+                        }
                         int tables = data.optInt("tables", 0);
                         int medicineRows = data.optInt("medicineRows", 0);
                         boolean declaredFrame = knownFrameHosts.contains(normalizeCaptureHost(documentHost));
                         if (!mainFrame && !sameSupplierSite(documentHost, supplierRoot) &&
-                            !declaredFrame && (tables < 1 || medicineRows < 1)) return;
+                            !declaredFrame && (tables < 1 || medicineRows < 1)) {
+                            lastRejectReason[0] = "cross_site_frame_without_medicine_table";
+                            return;
+                        }
                         String frameId = data.optString("frameId", "");
                         String html = data.optString("html", "");
                         String bodyHtml = data.optString("bodyHtml", "");
+                        lastHtmlInfo[0] = "frameId=" + frameId + ", htmlLength=" + html.length() +
+                            ", bodyHtmlLength=" + bodyHtml.length() + ", tables=" + tables +
+                            ", medicineRows=" + medicineRows;
                         if (frameId.isEmpty() || html.isEmpty() || html.length() > 5 * 1024 * 1024 ||
-                            bodyHtml.length() > 5 * 1024 * 1024) return;
+                            bodyHtml.length() > 5 * 1024 * 1024) {
+                            lastRejectReason[0] = "empty_or_oversized_html_or_missing_frame_id";
+                            return;
+                        }
                         JSONObject doc = new JSONObject();
                         doc.put("frameId", frameId);
                         doc.put("safeUrl", safeCaptureUrl(documentUrl));
@@ -737,6 +765,7 @@ public final class MainActivity extends Activity {
                         doc.put("mainFrame", mainFrame);
                         synchronized (documents) {
                             documents.put(frameId, doc);
+                            lastRejectReason[0] = "accepted:" + frameId;
                             int currentBytes = 0;
                             for (JSONObject saved : documents.values())
                                 currentBytes += saved.optString("html", "").length();
@@ -750,8 +779,9 @@ public final class MainActivity extends Activity {
                             handler.removeCallbacks(finish[0]);
                             handler.postDelayed(finish[0], 6500);
                         }
-                    } catch (Exception ignored) {
-                        // Reject malformed or cross-origin messages without exposing supplier data.
+                    } catch (Exception error) {
+                        lastRejectReason[0] = "exception:" + error.getClass().getSimpleName() +
+                            ":" + String.valueOf(error.getMessage());
                     }
                 });
 
