@@ -215,6 +215,10 @@ assert.doesNotThrow(() => new vm.Script(bridgeScript), 'Java-decoded generic fet
 assert.match(source, /handler\.postDelayed\(timeout, 75000\)/);
 assert.match(source, /document\.documentElement&&document\.body/);
 assert.match(source, /Date\.now\(\)-started>45000/);
+assert.match(source, /Date\\.now\\(\\)-lastChange>2500/);
+assert.match(source, /handler\\.postDelayed\\(finish\\[0\\], 2500\\)/);
+assert.doesNotMatch(source, /Date\\.now\\(\\)-lastChange>4500/);
+assert.doesNotMatch(source, /handler\\.postDelayed\\(finish\\[0\\], 6500\\)/);
 assert.doesNotMatch(source, /document\.readyState==='complete'\)\{if\(top&&!scrollDone/);
 
 // Decode the actual capture JavaScript and syntax-check it, inserting the dynamic
