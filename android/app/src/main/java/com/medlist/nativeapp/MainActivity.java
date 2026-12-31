@@ -414,6 +414,12 @@ public final class MainActivity extends Activity {
             final LinkedHashSet<String> fallbackFrameUrls = new LinkedHashSet<>();
             final Set<String> visitedFallbackFrameUrls = new HashSet<>();
             final List<String> networkSignals = Collections.synchronizedList(new ArrayList<>());
+            final int[] captureMessageCounts = {0, 0, 0}; // all, document, done
+            final boolean[] fallbackSnapshotAttempted = {false};
+            final String[] lastPageUrl = {target};
+            final String[] lastPageTitle = {""};
+            final String[] lastReadyState = {""};
+            final String[] lastCaptureScriptError = {""};
             final boolean[] finished = {false};
             final boolean[] topDone = {false};
             final Runnable[] finish = new Runnable[1];
@@ -489,8 +495,21 @@ public final class MainActivity extends Activity {
                     return;
                 }
                 if (documents.isEmpty()) {
+                    String diagnostic = "CAPTURE DIAGNOSTICS"
+                        + "\\nurl=" + safeCaptureUrl(lastPageUrl[0])
+                        + "\\ntitle=" + lastPageTitle[0]
+                        + "\\nreadyState=" + lastReadyState[0]
+                        + "\\nwebViewVersion=" + WebViewCompat.getCurrentWebViewPackage(this)
+                        + "\\nmessages=" + captureMessageCounts[0]
+                        + ", documents=" + captureMessageCounts[1]
+                        + ", done=" + captureMessageCounts[2]
+                        + "\\nfallbackSnapshotAttempted=" + fallbackSnapshotAttempted[0]
+                        + "\\nscriptError=" + (lastCaptureScriptError[0].isEmpty() ? "none" : lastCaptureScriptError[0])
+                        + "\\nnetworkSignals=" + networkSignals.toString()
+                        + "\\niframeFallbackCandidates=" + fallbackFrameUrls.size()
+                        + "\\ndocumentsStored=" + documents.size();
                     sendTehseenError(reply, captureId,
-                        "The supplier page loaded, but no document could be captured. Check the offer link and retry.");
+                        "No supplier document was captured. Diagnostic details:\\n" + diagnostic);
                     cleanup.run();
                     return;
                 }
@@ -642,15 +661,30 @@ public final class MainActivity extends Activity {
                     try {
                         JSONObject data = new JSONObject(message.getData());
                         if (!captureId.equals(data.optString("id", ""))) return;
+                        captureMessageCounts[0]++;
                         String kind = data.optString("kind", "");
+                        if ("script-error".equals(kind)) {
+                            lastCaptureScriptError[0] = data.optString("error", "unknown script error");
+                            networkSignals.add("CAPTURE_JS_ERROR:" + lastCaptureScriptError[0]);
+                            return;
+                        }
                         if ("done".equals(kind)) {
+                            captureMessageCounts[2]++;
+                            lastReadyState[0] = data.optString("readyState", lastReadyState[0]);
                             if (!mainFrame) return;
                             topDone[0] = true;
                             handler.removeCallbacks(finish[0]);
                             handler.postDelayed(finish[0], 6500);
                             return;
                         }
-                        if (!"document".equals(kind)) return;
+                        if (!"document".equals(kind)) {
+                            networkSignals.add("IGNORED_MESSAGE_KIND:" + kind);
+                            return;
+                        }
+                        captureMessageCounts[1]++;
+                        lastPageUrl[0] = data.optString("url", lastPageUrl[0]);
+                        lastPageTitle[0] = data.optString("title", lastPageTitle[0]);
+                        lastReadyState[0] = data.optString("readyState", lastReadyState[0]);
                         String documentUrl = data.optString("url", "");
                         java.net.URI documentUri = new java.net.URI(documentUrl);
                         if (!validPublicSupplierUri(documentUri)) return;
@@ -779,6 +813,9 @@ public final class MainActivity extends Activity {
                                 }
                             }
                             if (!hasMainDocument) {
+                                fallbackSnapshotAttempted[0] = true;
+                                lastPageUrl[0] = url;
+                                lastPageTitle[0] = view.getTitle() == null ? "" : view.getTitle();
                                 String fallbackId = JSONObject.quote(captureId);
                                 String fallbackJs = "(function(){try{if(!window.SupplierCapture)return;" +
                                     "var d=document,html=d.documentElement?d.documentElement.outerHTML:''," +
