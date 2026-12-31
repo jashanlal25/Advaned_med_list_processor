@@ -108,7 +108,9 @@ assert.match(source, /fallbackFramesOpened/);
 assert.match(source, /capture\.loadUrl\(fallbackUrl\)/);
 assert.match(source, /knownFrameHosts\.contains\(normalizeCaptureHost\(uri\.getHost\(\)\)\)/);
 assert.match(source, /lastChange=0;send\(\)/);
-assert.ok(source.includes("||/\\\\d/.test(t)"));
+assert.ok(source.includes("var medicineRows=rows.filter"));
+assert.ok(source.includes("numericAfterName"));
+assert.ok(source.includes("return offer||numericAfterName"));
 
 
 assert.match(source, /sendGenericCaptureProgress/);
