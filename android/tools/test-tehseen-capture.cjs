@@ -162,6 +162,8 @@ assert.doesNotThrow(() => new vm.Script(bridgeScript), 'Java-decoded generic fet
   };
   const statusNode = {textContent:'', style:{}};
   const statusObservers = [];
+  const TestMutationObserver = class { constructor(callback) { statusObservers.push(callback); } observe() {} };
+  webWindow.MutationObserver = TestMutationObserver;
   const sandbox = {
     window: webWindow,
     document: {
@@ -169,7 +171,7 @@ assert.doesNotThrow(() => new vm.Script(bridgeScript), 'Java-decoded generic fet
       getElementById: id => id === 'vendorLinkStatus' ? statusNode : null,
       addEventListener: () => {}
     },
-    MutationObserver: class { constructor(callback) { statusObservers.push(callback); } observe() {} },
+    MutationObserver: TestMutationObserver,
     location: {href:'https://medlist-new.vercel.app/', origin:'https://medlist-new.vercel.app'},
     URL, Response, Map, Promise, Date, JSON,
     setTimeout: () => 1
