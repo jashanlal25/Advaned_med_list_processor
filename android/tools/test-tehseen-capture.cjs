@@ -111,6 +111,14 @@ assert.match(source, /lastChange=0;send\(\)/);
 assert.ok(source.includes("||/\\\\d/.test(t)"));
 
 
+assert.match(source, /sendGenericCaptureProgress/);
+assert.match(source, /sendGenericCaptureError/);
+assert.match(source, /response\.put\("state", "completed"\)/);
+assert.match(source, /response\.put\("route", "GENERIC"\)/);
+assert.match(source, /'X-MedList-Capture-Route':'GENERIC'/);
+assert.match(source, /capture running/);
+assert.match(source, /capture failed/);
+
 function decodeJavaString(value) {
   let out = '';
   for (let i = 0; i < value.length; i += 1) {
@@ -152,17 +160,38 @@ assert.doesNotThrow(() => new vm.Script(bridgeScript), 'Java-decoded generic fet
     MedListNativeFetch: nativeBridge,
     fetch: (input, init) => { legacyRequests.push({input, init}); return Promise.resolve('legacy-route'); }
   };
+  const statusNode = {textContent:'', style:{}};
+  const statusObservers = [];
   const sandbox = {
     window: webWindow,
+    document: {
+      documentElement: {},
+      getElementById: id => id === 'vendorLinkStatus' ? statusNode : null,
+      addEventListener: () => {}
+    },
+    MutationObserver: class { constructor(callback) { statusObservers.push(callback); } observe() {} },
     location: {href:'https://medlist-new.vercel.app/', origin:'https://medlist-new.vercel.app'},
     URL, Response, Map, Promise, Date, JSON,
     setTimeout: () => 1
   };
   vm.runInNewContext(bridgeScript, sandbox);
-  webWindow.fetch('/fetch-vendor-link', {
+  const ssdResponsePromise = webWindow.fetch('/fetch-vendor-link', {
     method:'POST', headers:{'Content-Type':'application/json'},
     body:JSON.stringify({url:'https://med-list-online.vercel.app/list/ssd-medicos-a13fe9be4b044ff26347de47'})
   });
+  await new Promise(resolve => setImmediate(resolve));
+  const ssdRequest = nativeRequests[0];
+  assert.equal(ssdRequest.url, 'https://med-list-online.vercel.app/list/ssd-medicos-a13fe9be4b044ff26347de47');
+  nativeBridge.onmessage({data:JSON.stringify({id:ssdRequest.id,state:'started',route:'GENERIC'})});
+  assert.match(statusNode.textContent, /Route: GENERIC/);
+  statusNode.textContent = 'Captured 17 ANAS medicine rows and saved the offer in Files ready. You can now press Process.';
+  statusObservers.forEach(observer => observer());
+  assert.match(statusNode.textContent, /Route: GENERIC/);
+  nativeBridge.onmessage({data:JSON.stringify({id:ssdRequest.id,state:'completed',route:'GENERIC',count:17,html:'<html>captured</html>'})});
+  const ssdResponse = await ssdResponsePromise;
+  assert.equal(ssdResponse.headers.get('X-MedList-Capture-Route'), 'GENERIC');
+  assert.equal(ssdResponse.headers.get('X-MedList-Row-Count'), '17');
+
   webWindow.fetch('/fetch-vendor-link', {
     method:'POST', headers:{'Content-Type':'application/json'},
     body:JSON.stringify({url:'https://anas-system.com/clients/device-files/415657ee-5343-48cd-b5fc-2ac7a6e45dfd'})
@@ -177,7 +206,7 @@ assert.doesNotThrow(() => new vm.Script(bridgeScript), 'Java-decoded generic fet
     'https://anas-system.com/clients/device-files/415657ee-5343-48cd-b5fc-2ac7a6e45dfd'
   ]);
   assert.equal(legacyRequests.length, 1, 'legacy Anas view links must remain on the existing server path');
-  console.log('Native fetch bridge routes SSD and Anas device-files links into capture.');
+  console.log('Native fetch bridge reports SSD generic capture state and preserves the Anas legacy route.');
 })().catch(error => { console.error(error); process.exitCode = 1; });
 
 
