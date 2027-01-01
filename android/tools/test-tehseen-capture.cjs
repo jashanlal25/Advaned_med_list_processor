@@ -18,6 +18,8 @@ assert.doesNotMatch(source, /c\.length\s*>=\s*6/);
 assert.match(source, /opaque_main_frame_url_rebound_to_validated_supplier_target/);
 assert.match(source, /String nativeMainUrl = view\.getUrl\(\)/);
 assert.match(source, /nativeMainUrl = target/);
+assert.match(source, /String\(location\.href\|\|''\)/);
+assert.match(source, /kind:'script-error'/);
 assert.match(source, /sameSupplierSite\(nativeMainUri\.getHost\(\), supplierRoot\)/);
 
 // The isolated WebView must reject an off-site main-frame redirect and cap output size.
