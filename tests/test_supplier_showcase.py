@@ -32,6 +32,10 @@ SIGNED_ANAS_URL = (
     "https://anas-system.com/clients/view/1688/"
     "0123456789abcdef0123456789abcdef?expires=1987654321"
 )
+DEVICE_FILE_ANAS_URL = (
+    "https://anas-system.com/clients/device-files/"
+    "b419813e-708c-4aef-8eaa-7e9388b8b311"
+)
 TEHSEEN_FIXTURE_URL = (
     "https://tehseentraders.com/offer-upload/index.php?"
     "open=u-testfixture-skrmedicos-cash-23"
