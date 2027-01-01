@@ -706,6 +706,23 @@ public final class MainActivity extends Activity {
                         lastMessageOrigin[0] = origin.toString();
                         lastFrameFlag[0] = String.valueOf(mainFrame);
                         java.net.URI documentUri = new java.net.URI(documentUrl);
+                        // Some Anas share pages render their top document in an opaque
+                        // WebView origin (reported by JavaScript as null://null). For the
+                        // main frame only, bind that snapshot to WebView's already-approved
+                        // current HTTPS URL. Never apply this fallback to child frames.
+                        if (!validPublicSupplierUri(documentUri) && mainFrame) {
+                            String nativeMainUrl = view.getUrl();
+                            try {
+                                java.net.URI nativeMainUri = new java.net.URI(nativeMainUrl);
+                                if (validPublicSupplierUri(nativeMainUri) &&
+                                    sameSupplierSite(nativeMainUri.getHost(), supplierRoot)) {
+                                    documentUrl = nativeMainUrl;
+                                    documentUri = nativeMainUri;
+                                    lastDocumentUrl[0] = documentUrl;
+                                    lastRejectReason[0] = "opaque_main_frame_url_rebound_to_validated_webview_url";
+                                }
+                            } catch (Exception ignored) {}
+                        }
                         if (!validPublicSupplierUri(documentUri)) {
                             lastRejectReason[0] = "invalid_public_document_url";
                             return;
