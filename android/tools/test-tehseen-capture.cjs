@@ -13,6 +13,12 @@ assert.match(source, /c\.length\s*>=\s*4/);
 assert.match(source, /c\[1\]\.textContent/);
 assert.doesNotMatch(source, /c\.length\s*>=\s*6/);
 
+// Opaque-origin Anas share pages may report null://null in JS; only a main-frame
+// snapshot may be rebound to the WebView's already validated HTTPS supplier URL.
+assert.match(source, /opaque_main_frame_url_rebound_to_validated_webview_url/);
+assert.match(source, /String nativeMainUrl = view\.getUrl\(\)/);
+assert.match(source, /sameSupplierSite\(nativeMainUri\.getHost\(\), supplierRoot\)/);
+
 // The isolated WebView must reject an off-site main-frame redirect and cap output size.
 assert.match(source, /if \(isTrustedTehseenPage\(request\.getUrl\(\)\.toString\(\)\)\) return false/);
 assert.match(source, /!isTrustedTehseenPage\(url\)/);
