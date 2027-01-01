@@ -493,8 +493,18 @@ def _download_vendor_offer(url):
                 raise ValueError('This is not a valid Anas System offer link.')
             provider, table_id, row_class = 'anas', 'itemsBody', 'item-row'
         elif host == 'anas-system.com':
-            if (not re.fullmatch(r'/clients/view/[0-9]{1,20}/[A-Fa-f0-9]{32}', path)
-                    or not re.fullmatch(r'expires=[0-9]{1,12}', query)):
+            signed_view = (
+                re.fullmatch(r'/clients/view/[0-9]{1,20}/[A-Fa-f0-9]{32}', path)
+                and re.fullmatch(r'expires=[0-9]{1,12}', query)
+            )
+            device_file = (
+                re.fullmatch(
+                    r'/clients/device-files/[A-Fa-f0-9]{8}-[A-Fa-f0-9]{4}-'
+                    r'[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{12}', path
+                )
+                and not query
+            )
+            if not (signed_view or device_file):
                 raise ValueError('This is not a valid Anas System offer link.')
             token = path.rsplit('/', 1)[-1]
             provider, table_id, row_class = 'anas', 'itemsBody', 'item-row'
