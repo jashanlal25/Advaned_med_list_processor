@@ -711,17 +711,26 @@ public final class MainActivity extends Activity {
                         // main frame only, bind that snapshot to WebView's already-approved
                         // current HTTPS URL. Never apply this fallback to child frames.
                         if (!validPublicSupplierUri(documentUri) && mainFrame) {
+                            // Prefer WebView's current URL; some WebView versions expose an
+                            // opaque URL for Anas share pages. If that is also opaque, use the
+                            // original HTTPS target, which was validated before navigation.
                             String nativeMainUrl = view.getUrl();
-                            try {
-                                java.net.URI nativeMainUri = new java.net.URI(nativeMainUrl);
-                                if (validPublicSupplierUri(nativeMainUri) &&
-                                    sameSupplierSite(nativeMainUri.getHost(), supplierRoot)) {
-                                    documentUrl = nativeMainUrl;
-                                    documentUri = nativeMainUri;
-                                    lastDocumentUrl[0] = documentUrl;
-                                    lastRejectReason[0] = "opaque_main_frame_url_rebound_to_validated_webview_url";
-                                }
-                            } catch (Exception ignored) {}
+                            java.net.URI nativeMainUri = null;
+                            try { nativeMainUri = new java.net.URI(nativeMainUrl); }
+                            catch (Exception ignored) {}
+                            if (nativeMainUri == null || !validPublicSupplierUri(nativeMainUri) ||
+                                !sameSupplierSite(nativeMainUri.getHost(), supplierRoot)) {
+                                nativeMainUrl = target;
+                                try { nativeMainUri = new java.net.URI(nativeMainUrl); }
+                                catch (Exception ignored) { nativeMainUri = null; }
+                            }
+                            if (nativeMainUri != null && validPublicSupplierUri(nativeMainUri) &&
+                                sameSupplierSite(nativeMainUri.getHost(), supplierRoot)) {
+                                documentUrl = nativeMainUrl;
+                                documentUri = nativeMainUri;
+                                lastDocumentUrl[0] = documentUrl;
+                                lastRejectReason[0] = "opaque_main_frame_url_rebound_to_validated_supplier_target";
+                            }
                         }
                         if (!validPublicSupplierUri(documentUri)) {
                             lastRejectReason[0] = "invalid_public_document_url";
