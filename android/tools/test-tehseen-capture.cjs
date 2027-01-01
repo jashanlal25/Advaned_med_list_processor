@@ -79,7 +79,7 @@ assert.ok(source.includes("u.pathname.endsWith('/fetch-vendor-link')"));
 assert.doesNotMatch(source, /u\.pathname\.replace/);
 assert.match(source, /var legacyAnas=/);
 assert.ok(source.includes('clients'));
-assert.ok(source.includes('device-files') === false); // New device-files URLs must not be in the legacy bypass whitelist.
+assert.match(source, /clients\\\\/device-files/); // New Anas device-files URLs must use the existing Anas server route.
 assert.match(source, /X-MedList-Capture-Route/);
 // Match Med Offers' generic link capture behavior: wait for the native message bridge,
 // scroll through lazy-loaded content, inventory iframe/srcdoc sources and accept only
@@ -208,10 +208,9 @@ assert.doesNotThrow(() => new vm.Script(bridgeScript), 'Java-decoded generic fet
   });
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(nativeRequests.map(x => x.url), [
-    'https://med-list-online.vercel.app/list/ssd-medicos-a13fe9be4b044ff26347de47',
-    'https://anas-system.com/clients/device-files/415657ee-5343-48cd-b5fc-2ac7a6e45dfd'
+    'https://med-list-online.vercel.app/list/ssd-medicos-a13fe9be4b044ff26347de47'
   ]);
-  assert.equal(legacyRequests.length, 1, 'legacy Anas view links must remain on the existing server path');
+  assert.equal(legacyRequests.length, 2, 'both Anas device-files and signed view links must remain on the existing server path');
   console.log('Native fetch bridge reports SSD generic capture state and preserves the Anas legacy route.');
 })().catch(error => { console.error(error); process.exitCode = 1; });
 
