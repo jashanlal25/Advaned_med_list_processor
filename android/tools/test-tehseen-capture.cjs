@@ -77,9 +77,9 @@ assert.match(source, /h==='tehseentraders\.com'.*anassystem\.com/s);
 // Guard the actual JavaScript string bug that previously disabled the whole interceptor.
 assert.ok(source.includes("u.pathname.endsWith('/fetch-vendor-link')"));
 assert.doesNotMatch(source, /u\.pathname\.replace/);
-assert.match(source, /var legacyAnas=/);
-assert.ok(source.includes('clients'));
-assert.ok(source.includes('device-files')); // New Anas device-files URLs use the existing Anas server route.
+assert.doesNotMatch(source, /var legacyAnas=/);
+assert.ok(source.includes("routeForHost(host)"));
+assert.ok(source.includes("host==='anas-system.com'||host==='anassystem.com'"));
 assert.match(source, /X-MedList-Capture-Route/);
 // Match Med Offers' generic link capture behavior: wait for the native message bridge,
 // scroll through lazy-loaded content, inventory iframe/srcdoc sources and accept only
@@ -198,20 +198,27 @@ assert.doesNotThrow(() => new vm.Script(bridgeScript), 'Java-decoded generic fet
   assert.equal(ssdResponse.headers.get('X-MedList-Capture-Route'), 'GENERIC');
   assert.equal(ssdResponse.headers.get('X-MedList-Row-Count'), '17');
 
-  webWindow.fetch('/fetch-vendor-link', {
-    method:'POST', headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({url:'https://anas-system.com/clients/device-files/415657ee-5343-48cd-b5fc-2ac7a6e45dfd'})
-  });
-  webWindow.fetch('/fetch-vendor-link', {
-    method:'POST', headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({url:'https://anas-system.com/clients/view/1688/0123456789abcdef0123456789abcdef?expires=1987654321'})
-  });
+  const anasUrls = [
+    'https://anas-system.com/clients/device-files/415657ee-5343-48cd-b5fc-2ac7a6e45dfd',
+    'https://anas-system.com/clients/view/1688/0123456789abcdef0123456789abcdef?expires=1987654321',
+    'https://anassystem.com/dotnetclients/s/Yu6Jin_MLR8Te3h6'
+  ];
+  for (const url of anasUrls) {
+    webWindow.fetch('/fetch-vendor-link', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({url})
+    });
+  }
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(nativeRequests.map(x => x.url), [
-    'https://med-list-online.vercel.app/list/ssd-medicos-a13fe9be4b044ff26347de47'
-  ]);
-  assert.equal(legacyRequests.length, 2, 'both Anas device-files and signed view links must remain on the existing server path');
-  console.log('Native fetch bridge reports SSD generic capture state and preserves the Anas legacy route.');
+    'https://med-list-online.vercel.app/list/ssd-medicos-a13fe9be4b044ff26347de47',
+    ...anasUrls
+  ], 'all three Anas URL formats must use native capture');
+  assert.equal(legacyRequests.length, 0, 'Anas URLs must not call the stale production website endpoint');
+  nativeBridge.onmessage({data:JSON.stringify({id:nativeRequests[1].id,state:'completed',route:'GENERIC',count:23,html:'<html>anas</html>'})});
+  const anasResponse = await Promise.resolve();
+  assert.match(statusNode.textContent, /Route: ANAS/);
+  console.log('Native fetch bridge routes all Anas formats to Android capture and labels them ANAS.');
 })().catch(error => { console.error(error); process.exitCode = 1; });
 
 
