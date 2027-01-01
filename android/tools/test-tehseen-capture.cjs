@@ -73,7 +73,7 @@ assert.match(source, /fetch-vendor-link/);
 assert.match(source, /bridge\.postMessage\(JSON\.stringify\(\{action:'capture'/);
 assert.match(source, /X-MedList-Row-Count/);
 assert.match(source, /SUPPLIER_'\+safe/);
-assert.match(source, /h==='tehseentraders\\.com'/);
+assert.ok(source.includes("h==='tehseentraders.com'"));
 assert.ok(source.includes("host==='anas-system.com'||host==='anassystem.com'"));
 // Guard the actual JavaScript string bug that previously disabled the whole interceptor.
 assert.ok(source.includes("u.pathname.endsWith('/fetch-vendor-link')"));
