@@ -163,6 +163,20 @@ class AnasShowcaseImportTests(unittest.TestCase):
         )
         self.assertTrue(fake.closed)
 
+    def test_new_anas_device_file_link_decodes_showcase_rows(self):
+        html = make_viewer(make_showcase(ROWS)).encode()
+        fake = FakeConnection(FakeResponse(html))
+        with patch("http.client.HTTPSConnection", return_value=fake):
+            saved, filename = _download_vendor_offer(DEVICE_FILE_ANAS_URL)
+        self.assertIn(ROWS.encode(), saved)
+        self.assertTrue(filename.startswith("ANAS_"))
+        self.assertTrue(filename.endswith(".HTM"))
+        self.assertEqual(
+            fake.request_args[1],
+            "/clients/device-files/b419813e-708c-4aef-8eaa-7e9388b8b311",
+        )
+        self.assertTrue(fake.closed)
+
     def test_anas_offer_with_rows_but_missing_final_html_tag_is_accepted(self):
         html = (
             '<html><body><table><tbody id="itemsBody">'
