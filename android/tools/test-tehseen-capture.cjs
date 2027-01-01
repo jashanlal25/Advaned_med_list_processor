@@ -120,7 +120,8 @@ assert.match(source, /sendGenericCaptureProgress/);
 assert.match(source, /sendGenericCaptureError/);
 assert.match(source, /response\.put\("state", "completed"\)/);
 assert.match(source, /response\.put\("route", "GENERIC"\)/);
-assert.match(source, /'X-MedList-Capture-Route':'GENERIC'/);
+assert.ok(source.includes("'X-MedList-Capture-Route':route"));
+assert.ok(source.includes("routeForHost(p.host)"));
 assert.match(source, /capture running/);
 assert.match(source, /capture failed/);
 
