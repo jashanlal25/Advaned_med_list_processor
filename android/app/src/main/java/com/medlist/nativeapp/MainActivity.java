@@ -118,7 +118,7 @@ public final class MainActivity extends Activity {
                 + "var h=target.hostname.toLowerCase(),p=target.pathname,q=target.search;"
                 + "var legacyTehseen=target.protocol==='https:'&&(h==='tehseentraders.com'||h==='www.tehseentraders.com')&&p==='/offer-upload/index.php'&&!target.username&&!target.password&&(!target.port||target.port==='443');"
                 + "var legacyAnas=(target.protocol==='https:'&&h==='anassystem.com'&&/^\\/dotnetclients\\/s\\/[A-Za-z0-9_-]{8,128}$/.test(p)&&!q&&!target.username&&!target.password)||"
-                + "(target.protocol==='https:'&&h==='anas-system.com'&&((/^\\\\/clients\\\\/view\\\\/[0-9]{1,20}\\\\/[A-Fa-f0-9]{32}$/.test(p)&&/^\\\\?expires=[0-9]{1,12}$/.test(q))||(/^\\\\/clients\\\\/device-files\\\\/[A-Fa-f0-9]{8}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{12}$/.test(p)&&!q))&&!target.username&&!target.password);"
+                + "(target.protocol==='https:'&&h==='anas-system.com'&&((/^\\/clients\\/view\\/[0-9]{1,20}\\/[A-Fa-f0-9]{32}$/.test(p)&&/^\\?expires=[0-9]{1,12}$/.test(q))||(/^\\/clients\\/device-files\\/[A-Fa-f0-9]{8}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{12}$/.test(p)&&!q))&&!target.username&&!target.password);"
                 + "if(legacyTehseen||legacyAnas){window.__MEDLIST_GENERIC_CAPTURE_ACTIVE__=null;return originalFetch(input,init);}"
                 + "var id='legacy-capture-'+Date.now()+'-'+(++seq),host=h;window.__MEDLIST_GENERIC_CAPTURE_ACTIVE__={id:id,host:host};showGenericStatus(host,'capture starting for','preparing Android native capture',false);"
                 + "if(!bridge){showGenericStatus(host,'capture failed for','Android native supplier bridge is unavailable',true);return Promise.resolve(unavailable());}"
