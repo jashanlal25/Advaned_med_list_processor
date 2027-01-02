@@ -548,9 +548,14 @@ public final class MainActivity extends Activity {
                     StringBuilder archive = new StringBuilder();
                     String supplierTitle = lastPageTitle[0] == null ? "" : lastPageTitle[0];
                     for (JSONObject captured : documents.values()) {
-                        if (captured.optBoolean("mainFrame") && !captured.optString("title", "").isEmpty()) {
-                            supplierTitle = captured.optString("title", "");
+                        if (!captured.optBoolean("mainFrame")) continue;
+                        String detectedVendor = captured.optString("vendorName", "").trim();
+                        if (!detectedVendor.isEmpty()) {
+                            supplierTitle = detectedVendor;
                             break;
+                        }
+                        if (!captured.optString("title", "").isEmpty()) {
+                            supplierTitle = captured.optString("title", "");
                         }
                     }
                     archive.append("<!doctype html><html><head><meta charset=\"utf-8\">")
@@ -657,6 +662,7 @@ public final class MainActivity extends Activity {
                 + "if(document.documentElement)observer.observe(document.documentElement,{subtree:true,childList:true,attributes:true,characterData:true});"
                 + "var send=function(){try{var root=document.documentElement,body=document.body;if(!root||!body)return;"
                 + "var text=(body.innerText||body.textContent||'');if(snapshots>=32)return;"
+                + "var findVendorName=function(){var terms=['medicos','medicose','medico','impex','pharma','pharmacy','dealer','medical','chemist','traders','distributor','distributors'];var clean=function(v){return String(v||'').replace(/\\s+/g,' ').trim().replace(/\\s*(?:[-–—|:]\\s*)?(?:daily\\s+)?(?:offer|price|stock)\\s+list\\s*$/i,'').trim();};var good=function(v){var x=clean(v),l=x.toLowerCase();return x.length>=4&&x.length<=100&&!/^(offer|price|stock|medicine|item|customer|list|developed|designed)\\b/i.test(x)&&!/\\b(developed|designed)\\s+by\\b/i.test(x)&&terms.some(function(t){return l.indexOf(t)>=0;})?x:'';};var candidates=[];Array.from(document.querySelectorAll('[class*=vendor],[id*=vendor],[class*=supplier],[id*=supplier],[class*=shop],[id*=shop],h1,h2,h3')).slice(0,100).forEach(function(e){candidates.push(e.innerText||e.textContent||'');});var labels=text.split(/[\\r\\n]+/).slice(0,50);labels.forEach(function(v){var m=v.match(/^\\s*(?:vendor|supplier|company|shop)\\s*:\\s*(.+)$/i);if(m)candidates.unshift(m[1]);});candidates.push(document.title||'');for(var i=0;i<candidates.length;i++){var found=good(candidates[i]);if(found)return found;}return '';};"
                 + "var cellValue=function(c){var values=[],base=(c.innerText||c.textContent||'').replace(/\\s+/g,' ').trim();if(base)values.push(base);['data-name','data-value','data-code','data-disc','data-tp','data-bonus','data-tax','value'].forEach(function(k){var v=c.getAttribute(k);if(v&&values.indexOf(v.trim())<0)values.push(v.trim());});Array.from(c.querySelectorAll('input,textarea,select')).forEach(function(el){var v=el.value;if(el.tagName==='SELECT'&&el.selectedIndex>=0){var op=el.options[el.selectedIndex];if(op)v=op.text||op.value;}v=String(v||el.getAttribute('value')||'').replace(/\\s+/g,' ').trim();if(v&&values.indexOf(v)<0)values.push(v);});return values.join(' ');};var compactedMedicineRows=0;var isMedicineRow=function(r){var v=Array.from(r.querySelectorAll('td,th')).map(cellValue);if(v.length<2||!/[A-Za-z]{3}/.test(v.join(' ')))return false;var n=v.findIndex(function(x){return /[A-Za-z]{3}/.test(x)&&!/^\\d+$/.test(x);});return n>=0&&(v.some(function(x){return /%|\\b\\d+\\s*\\+\\s*\\d+\\b|\\b(?:rs|pkr|tp)\\b/i.test(x);})||v.some(function(x,i){return i>n&&/^\\d+(?:[.,]\\d+)?$/.test(x);}));};"
                 + "var compactTables=function(d){var out=[];Array.from(d.querySelectorAll('table')).forEach(function(t){var tr=Array.from(t.querySelectorAll('tr')).filter(function(r){return r.closest('table')===t;});var valid=tr.filter(isMedicineRow);if(!valid.length)return;compactedMedicineRows+=valid.length;var keep=tr.filter(function(r){if(isMedicineRow(r))return true;var cells=Array.from(r.children).filter(function(c){return c.tagName==='TD'||c.tagName==='TH';});if(!cells.length)return false;if(cells.some(function(c){return c.tagName==='TH';}))return true;var headers=cells.filter(function(c){return /\\b(code|medicine|product|name|discount|disc|trade|price|qty|quantity|bonus|offer|tax|stock)\\b/i.test(cellValue(c));}).length;return headers>=2;});var escapeHtml=function(v){return String(v||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\\x22/g,'&quot;');};var quote=String.fromCharCode(34);var compactRow=function(r){var attrs=['data-name','data-code','data-disc','data-tp','data-bonus','data-tax'].map(function(k){var v=r.getAttribute(k);return v===null?'':' '+k+'='+quote+escapeHtml(v)+quote;}).join('');var cells=Array.from(r.children).filter(function(c){return c.tagName==='TD'||c.tagName==='TH';}).map(function(c){var tag=c.tagName.toLowerCase();return '<'+tag+'>'+escapeHtml(cellValue(c))+'</'+tag+'>';}).join('');return '<tr'+attrs+'>'+cells+'</tr>';};out.push('<table>'+keep.map(compactRow).join('')+'</table>');});return out.join('');};"
                 + "var frames=Array.from(document.querySelectorAll('iframe,frame'));"
@@ -674,7 +680,7 @@ public final class MainActivity extends Activity {
                 + "var evidence=compactTableCount>0||/medicine|product|discount|offer|pharma|drug|stock/i.test(text)||medicineRows>0;"
                 + "if(!top&&!evidence)return;"
                 + "var safeUrl=String(location.href||'');"
-                + "var payload={kind:'document-start',id:session,frameId:frameId,url:safeUrl,title:(document.title||'').slice(0,160),"
+                + "var payload={kind:'document-start',id:session,frameId:frameId,url:safeUrl,title:(document.title||'').slice(0,160),vendorName:findVendorName(),"
                 + "readyState:document.readyState,htmlLength:html.length,bodyHtmlLength:bodyHtml.length,tables:compactTableCount,rows:rows.length,"
                 + "medicineRows:medicineRows,mainFrame:top,textLength:text.length,frameCount:frames.length,iframeSources:iframeSources};"
                 + "window.SupplierCapture.postMessage(JSON.stringify(payload));"
