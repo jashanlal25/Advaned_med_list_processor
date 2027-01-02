@@ -144,6 +144,10 @@ assert.ok(source.includes("var detectedMedicineRows=rows.filter(isMedicineRow).l
 assert.ok(source.includes("var medicineRows=compactedMedicineRows"));
 assert.ok(source.includes("compactedMedicineRows+=valid.length"));
 assert.ok(source.includes("var cellValue=function(c)"));
+assert.ok(source.includes("['class','data-name','data-code','data-disc','data-disc-suffix','data-tp','data-bonus','data-tax']"));
+assert.ok(source.includes("cls=c.getAttribute('class')"));
+assert.ok(source.includes("class='+quote+escapeHtml(cls)+quote"));
+
 assert.ok(source.includes("c.querySelectorAll('input,textarea,select')"));
 assert.ok(source.includes("var v=el.value"));
 assert.ok(source.includes("vendorName:findVendorName()"));
