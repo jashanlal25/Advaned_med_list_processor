@@ -201,5 +201,36 @@ class GenericMedicineExtractorTests(unittest.TestCase):
         self.assertEqual(stats["rows_extracted"], 0)
 
 
+    def test_native_supplier_rows_extract_live_input_and_select_values(self):
+        html = """<article class="medlist-document">
+        <table>
+          <tr><th>Product Code</th><th>Medicine Name</th><th>Qty</th>
+              <th>Discount</th><th>Trade Price</th></tr>
+          <tr>
+            <td><input value="DOS-001"></td>
+            <td><input value="CALAMOX 625MG TAB"></td>
+            <td><input value="10"></td>
+            <td><input value="12%"></td>
+            <td><input value="250.00"></td>
+          </tr>
+          <tr>
+            <td><input value="DOS-002"></td>
+            <td><input value="AZOMAX 250MG TAB"></td>
+            <td><input value="5"></td>
+            <td><input value="8%"></td>
+            <td><input value="180.00"></td>
+          </tr>
+        </table></article>"""
+        rows, stats = extract_generic_medicine_rows(html, include_known_row_classes=True)
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[0]["name"], "CALAMOX 625MG TAB")
+        self.assertEqual(rows[0]["code"], "DOS-001")
+        self.assertEqual(rows[0]["discount"], "12%")
+        self.assertEqual(rows[0]["tp"], "250.00")
+        self.assertEqual(rows[1]["name"], "AZOMAX 250MG TAB")
+        self.assertEqual(rows[1]["discount"], "8%")
+        self.assertEqual(stats["rows_extracted"], 2)
+
+
 if __name__ == "__main__":
     unittest.main()
