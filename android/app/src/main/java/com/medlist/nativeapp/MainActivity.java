@@ -719,7 +719,7 @@ public final class MainActivity extends Activity {
                 + "if(top&&!scrollDone&&Date.now()-scrollLastAt>450)driveScroll();"
                 + "if(Date.now()-lastChange>700)send();"
                 + "var frames=Array.from(document.querySelectorAll('iframe,frame'));var allFramesLoaded=frames.every(function(f){try{return loadedFrames.has(f)||(f.contentDocument&&f.contentDocument.readyState==='complete');}catch(e){return loadedFrames.has(f);}});"
-                + "if(top&&scrollDone&&!topDone&&((allFramesLoaded&&Date.now()-lastChange>1500)||Date.now()-started>20000)){"
+                + "if(top&&scrollDone&&!topDone&&document.readyState==='complete'&&((allFramesLoaded&&Date.now()-lastChange>1500)||Date.now()-lastChange>5000)){"
                 + "send();topDone=true;window.SupplierCapture.postMessage(JSON.stringify({kind:'done',id:session,readyState:document.readyState,frames:frames.length}));}"
                 + "}}catch(e){try{window.SupplierCapture.postMessage(JSON.stringify({kind:'script-error',id:session,error:String(e).slice(0,200)}));}catch(x){}}};"
                 + "window.addEventListener('load',function(){schedule();if(top){lastChange=0;send();}},{once:true});"
