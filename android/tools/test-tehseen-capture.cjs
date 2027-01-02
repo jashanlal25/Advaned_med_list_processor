@@ -153,7 +153,7 @@ assert.ok(source.includes("kind:'document-start'"));
 assert.ok(source.includes("kind:'document-chunk'"));
 assert.ok(source.includes("kind:'document-end'"));
 assert.ok(source.includes("postChunks('html',html);postChunks('bodyHtml',bodyHtml)"));
-assert.ok(source.includes("var bodyHtml=compactTables(document)"));
+assert.ok(source.includes("bodyHtml=compactTables(document)"));
 assert.ok(source.includes("var valid=tr.filter(isMedicineRow)"));
 assert.ok(source.includes("lastSent=bodyHtml"));
 assert.doesNotMatch(source, /var html=root\.outerHTML/);
