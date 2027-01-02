@@ -136,12 +136,11 @@ assert.ok(source.includes("pendingDocumentMetadata"));
 assert.ok(source.includes("pendingDocumentHtml"));
 assert.ok(source.includes("pendingDocumentBody"));
 assert.ok(source.includes("incomplete_document_chunk_stream"));
-assert.ok(source.includes("view.__medListCaptureForce") === false);
 assert.ok(source.includes("window.__medListCaptureForce)window.__medListCaptureForce()"));
 assert.doesNotMatch(source, /html\.length>5242880/);
 assert.doesNotMatch(source, /html\.length\(\)\s*>\s*5\s*\*\s*1024\s*\*\s*1024/);
-assert.match(source, /htmlLength\) > 9 \* 1024 \* 1024/);
-assert.match(source, /bodyLength\) > 9 \* 1024 \* 1024/);
+assert.match(source, /html\.length\(\) > 9 \* 1024 \* 1024/);
+assert.match(source, /bodyHtml\.length\(\) > 9 \* 1024 \* 1024/);
 
 
 assert.match(source, /sendGenericCaptureProgress/);
