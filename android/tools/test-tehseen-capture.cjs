@@ -153,6 +153,9 @@ assert.ok(source.includes("var v=el.value"));
 assert.ok(source.includes("vendorName:findVendorName()"));
 assert.ok(source.includes("doc.put(\"vendorName\", data.optString(\"vendorName\", \"\"))"));
 assert.ok(source.includes("captured.optString(\"vendorName\", \"\").trim()"));
+assert.ok(source.includes("normalized.contains(\"medicos\")"));
+assert.ok(source.includes("captured.optString(\"title\", \"\").trim()"));
+
 assert.ok(source.includes("data-shop-title],[data-vendor-name],[data-supplier-name],[data-company-name]"));
 assert.ok(source.includes("'vendorName','supplierName','companyName','businessName','storeName','dealerName'"));
 const mobileTemplateSource = fs.readFileSync(path.join(__dirname, '..', '..', 'templates', 'index.html'), 'utf8');
