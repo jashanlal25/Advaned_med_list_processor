@@ -16,7 +16,7 @@ const vendorEnd = indexSource.indexOf('function detectBatchVendor(', vendorStart
 assert.ok(vendorStart >= 0 && vendorEnd > vendorStart, 'vendor detector must exist');
 const vendorFunction = indexSource.slice(vendorStart, vendorEnd);
 const vendorContext = { DOMParser: class { parseFromString() { throw new Error('native archive should not be DOM-parsed'); } } };
-vm.runInNewContext(vendorFunction + '\nglobalThis.__extractVendor = extractVendorNameFromText;', vendorContext);
+vm.runInNewContext(vendorFunction + String.fromCharCode(10) + 'globalThis.__extractVendor = extractVendorNameFromText;', vendorContext);
 assert.equal(
   vendorContext.__extractVendor('<meta name="medlist-archive-version" content="3"><meta name="medlist-supplier-title" content="DOSANI MEDICOSE — Offer List">', true, 'ANAS_SUPPLIER_anassystem.com_1798880320375.HTM'),
   'DOSANI MEDICOSE',
