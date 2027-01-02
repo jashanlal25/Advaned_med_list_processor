@@ -894,7 +894,7 @@ public final class MainActivity extends Activity {
                                     "}).length;}catch(e){}" +
                                     "var frames=Array.from(d.querySelectorAll('iframe,frame')).map(function(f){return {url:f.src||''};});" +
                                     "window.SupplierCapture.postMessage(JSON.stringify({kind:'document',id:" + fallbackId +
-                                    ",frameId:'native-fallback-main',url:location.origin+location.pathname,title:(d.title||'')," +
+                                    ",frameId:'native-fallback-main',url:" + JSONObject.quote(url) + ",title:(d.title||'')," +
                                     "html:html,bodyHtml:body,tables:tables,rows:rows,medicineRows:medicineRows," +
                                     "mainFrame:true,textLength:text.length,frameCount:frames.length,iframeSources:frames}));" +
                                     "}catch(e){}})();";
