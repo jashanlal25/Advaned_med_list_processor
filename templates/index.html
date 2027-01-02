@@ -1381,7 +1381,7 @@
                 // Anas offline offer pages expose the supplier in OFFLINE_META.shopTitle.
                 // Inspect this small script assignment in raw source before the native-archive
                 // fast exit; DOMParser is intentionally skipped for large captured tables.
-                const offlineMeta = source.match(/\\bOFFLINE_META\\s*=\\s*\\{[\\s\\S]{0,5000}?\\bshopTitle\\s*:\\s*(["'])(.*?)\\1/i);
+                const offlineMeta = source.match(/\bOFFLINE_META\s*=\s*\{[\s\S]{0,5000}?\bshopTitle\s*:\s*(["'])(.*?)\1/i);
                 if (offlineMeta) {
                     const candidate = cleanVendorLabel(decodeAttribute(offlineMeta[2]));
                     if (looksLikeVendor(candidate)) return candidate;
