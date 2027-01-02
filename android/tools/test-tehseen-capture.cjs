@@ -7,6 +7,46 @@ const activityPath = path.join(__dirname, '..', 'app', 'src', 'main', 'java',
   'com', 'medlist', 'nativeapp', 'MainActivity.java');
 const source = fs.readFileSync(activityPath, 'utf8');
 
+// Native supplier archives carry the original page title as
+// article[data-medlist-title]. Verify the Files-ready detector reads this
+// metadata and strips the generic "Offer List" suffix before validation.
+const indexPath = path.join(__dirname, '..', '..', 'templates', 'index.html');
+const indexSource = fs.readFileSync(indexPath, 'utf8');
+const vendorStart = indexSource.indexOf('function extractVendorNameFromText(');
+const vendorEnd = indexSource.indexOf('function detectBatchVendor(', vendorStart);
+assert.ok(vendorStart >= 0 && vendorEnd > vendorStart, 'vendor detector must exist');
+const vendorFunction = indexSource.slice(vendorStart, vendorEnd);
+let capturedSupplierTitle = 'DOSANI MEDICOSE — Offer List';
+class VendorTestDOMParser {
+  parseFromString() {
+    return {
+      querySelectorAll(selector) {
+        if (selector === 'article.medlist-document') {
+          return [{ getAttribute(name) {
+            return name === 'data-medlist-title' ? capturedSupplierTitle : '';
+          } }];
+        }
+        return [];
+      },
+      querySelector() { return null; }
+    };
+  }
+}
+const vendorContext = { DOMParser: VendorTestDOMParser };
+vm.runInNewContext(vendorFunction + '\\nglobalThis.__extractVendor = extractVendorNameFromText;', vendorContext);
+assert.equal(
+  vendorContext.__extractVendor('', true, 'ANAS_SUPPLIER_anassystem.com_1798880320375.HTM'),
+  'DOSANI MEDICOSE',
+  'native Anas capture should identify the actual vendor from the source page title'
+);
+capturedSupplierTitle = 'Med List Supplier Capture';
+assert.equal(
+  vendorContext.__extractVendor('', true, 'ANAS_SUPPLIER_anassystem.com_1798880320375.HTM'),
+  '',
+  'generic wrapper titles and hosting domains must not be mislabelled as the vendor'
+);
+console.log('Native supplier archive vendor detection tests passed.');
+
 // The Python offer parser accepts basic Tehseen rows with four cells.
 // Keep native capture aligned with that contract so valid rows are not discarded.
 assert.match(source, /c\.length\s*>=\s*4/);
