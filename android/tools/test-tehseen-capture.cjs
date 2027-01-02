@@ -124,6 +124,25 @@ assert.ok(source.includes("i>n&&"));
 assert.ok(source.includes("pkr"));
 assert.ok(source.includes("medicineRows>0"));
 
+// Large supplier pages (such as DOSANI's 535-item offer) must not be silently
+// dropped because a single WebMessage exceeds the old 5 MiB/10 MiB limits.
+assert.ok(source.includes("maxDocumentChars=9437184,chunkChars=131072"));
+assert.ok(source.includes("kind:'document-start'"));
+assert.ok(source.includes("kind:'document-chunk'"));
+assert.ok(source.includes("kind:'document-end'"));
+assert.ok(source.includes("postChunks('html',html);postChunks('bodyHtml',bodyHtml)"));
+assert.ok(source.includes("message.getData().length() > 512 * 1024"));
+assert.ok(source.includes("pendingDocumentMetadata"));
+assert.ok(source.includes("pendingDocumentHtml"));
+assert.ok(source.includes("pendingDocumentBody"));
+assert.ok(source.includes("incomplete_document_chunk_stream"));
+assert.ok(source.includes("view.__medListCaptureForce") === false);
+assert.ok(source.includes("window.__medListCaptureForce)window.__medListCaptureForce()"));
+assert.doesNotMatch(source, /html\.length>5242880/);
+assert.doesNotMatch(source, /html\.length\(\)\s*>\s*5\s*\*\s*1024\s*\*\s*1024/);
+assert.match(source, /htmlLength\) > 9 \* 1024 \* 1024/);
+assert.match(source, /bodyLength\) > 9 \* 1024 \* 1024/);
+
 
 assert.match(source, /sendGenericCaptureProgress/);
 assert.match(source, /sendGenericCaptureError/);
