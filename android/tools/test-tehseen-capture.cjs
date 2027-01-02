@@ -143,6 +143,12 @@ assert.ok(source.includes("window.__medListCaptureForce)window.__medListCaptureF
 assert.doesNotMatch(source, /html\.length>5242880/);
 assert.doesNotMatch(source, /html\.length\(\)\s*>\s*5\s*\*\s*1024\s*\*\s*1024/);
 assert.match(source, /html\.length\(\) > 9 \* 1024 \* 1024/);
+ // The supplier archive must not embed outerHTML as Base64 and then append bodyHtml
+ // again: that duplicated the page and inflated files beyond Vercel's 4 MB limit.
+assert.match(source, /String bodyHtml = doc\.optString\("bodyHtml", ""\)/);
+assert.match(source, /bodyHtml\.getBytes\(StandardCharsets\.UTF_8\)/);
+assert.doesNotMatch(source, /application\/x-medlist-source/);
+assert.doesNotMatch(source, /Base64\.encodeToString\(raw, android\.util\.Base64\.NO_WRAP\)/);
 assert.match(source, /bodyHtml\.length\(\) > 9 \* 1024 \* 1024/);
 
 
