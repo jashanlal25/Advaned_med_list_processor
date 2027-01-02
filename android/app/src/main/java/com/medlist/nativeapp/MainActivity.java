@@ -417,6 +417,10 @@ public final class MainActivity extends Activity {
             final WebView capture = new WebView(this);
             final Handler handler = new Handler(Looper.getMainLooper());
             final Map<String, JSONObject> documents = new LinkedHashMap<>();
+            // Large supplier DOMs are transported as small ordered message chunks.
+            final Map<String, JSONObject> pendingDocumentMetadata = new HashMap<>();
+            final Map<String, StringBuilder> pendingDocumentHtml = new HashMap<>();
+            final Map<String, StringBuilder> pendingDocumentBody = new HashMap<>();
             final Set<String> knownFrameHosts = Collections.synchronizedSet(new HashSet<>());
             final LinkedHashSet<String> fallbackFrameUrls = new LinkedHashSet<>();
             final Set<String> visitedFallbackFrameUrls = new HashSet<>();
@@ -443,6 +447,9 @@ public final class MainActivity extends Activity {
                 ViewGroup parent = (ViewGroup) capture.getParent();
                 if (parent != null) parent.removeView(capture);
                 capture.destroy();
+                pendingDocumentMetadata.clear();
+                pendingDocumentHtml.clear();
+                pendingDocumentBody.clear();
                 busy = false;
                 toolbar.setVisibility(View.GONE);
             };
@@ -621,6 +628,7 @@ public final class MainActivity extends Activity {
             String captureScript = "(function(){try{"
                 + "var session=" + JSONObject.quote(captureId) + ";"
                 + "var started=Date.now(),lastChange=Date.now(),lastSent='',snapshots=0,topDone=false,loadedFrames=new WeakSet();"
+                + "var maxDocumentChars=9437184,chunkChars=131072;"
                 + "var top=window===window.top,frameId='frame-'+Math.random().toString(36).slice(2)+Date.now().toString(36);"
                 + "var scrollDone=!top,scrollSteps=0,scrollStable=0,scrollLastHeight=-1,scrollLastRows=-1,scrollLastAt=0;"
                 + "if(location.protocol!=='https:'&&!top)return;"
@@ -636,7 +644,8 @@ public final class MainActivity extends Activity {
                 + "if(document.documentElement)observer.observe(document.documentElement,{subtree:true,childList:true,attributes:true,characterData:true});"
                 + "var send=function(){try{var root=document.documentElement,body=document.body;if(!root||!body)return;"
                 + "var html=root.outerHTML||'',bodyHtml=body.innerHTML||'',text=(body.innerText||body.textContent||'');"
-                + "if(!html||html.length>5242880||html===lastSent||snapshots>=32)return;"
+                + "if(!html||html===lastSent||snapshots>=32)return;"
+                + "if(html.length>maxDocumentChars||bodyHtml.length>maxDocumentChars){window.SupplierCapture.postMessage(JSON.stringify({kind:'capture-limit',id:session,htmlLength:html.length,bodyHtmlLength:bodyHtml.length,limit:maxDocumentChars}));return;}"
                 + "var frames=Array.from(document.querySelectorAll('iframe,frame'));"
                 + "var iframeSources=frames.map(function(f){var raw=f.getAttribute('src')||'',resolved='';try{resolved=raw?new URL(raw,location.href).href:'';}catch(e){}"
                 + "var srcdoc=f.getAttribute('srcdoc')||'',accessible=false,frameRows=-1;try{if(f.contentDocument){accessible=true;frameRows=f.contentDocument.querySelectorAll('tr').length;}}catch(e){}"
@@ -651,10 +660,13 @@ public final class MainActivity extends Activity {
                 + "var evidence=tables.length>0||/medicine|product|discount|offer|pharma|drug|stock/i.test(text)||medicineRows>0;"
                 + "if(!top&&!evidence)return;"
                 + "var safeUrl=String(location.href||'');"
-                + "var payload={kind:'document',id:session,frameId:frameId,url:safeUrl,title:(document.title||'').slice(0,160),"
-                + "readyState:document.readyState,html:html,bodyHtml:bodyHtml,tables:tables.length,rows:rows.length,"
+                + "var payload={kind:'document-start',id:session,frameId:frameId,url:safeUrl,title:(document.title||'').slice(0,160),"
+                + "readyState:document.readyState,htmlLength:html.length,bodyHtmlLength:bodyHtml.length,tables:tables.length,rows:rows.length,"
                 + "medicineRows:medicineRows,mainFrame:top,textLength:text.length,frameCount:frames.length,iframeSources:iframeSources};"
-                + "window.SupplierCapture.postMessage(JSON.stringify(payload));lastSent=html;snapshots++;"
+                + "window.SupplierCapture.postMessage(JSON.stringify(payload));"
+                + "var postChunks=function(field,value){for(var offset=0,index=0;offset<value.length;offset+=chunkChars,index++){window.SupplierCapture.postMessage(JSON.stringify({kind:'document-chunk',id:session,frameId:frameId,field:field,index:index,data:value.slice(offset,offset+chunkChars)}));}};"
+                + "postChunks('html',html);postChunks('bodyHtml',bodyHtml);"
+                + "window.SupplierCapture.postMessage(JSON.stringify({kind:'document-end',id:session,frameId:frameId}));lastSent=html;snapshots++;"
                 + "}catch(e){try{window.SupplierCapture.postMessage(JSON.stringify({kind:'script-error',id:session,error:String(e).slice(0,200)}));}catch(x){}}};"
                 + "var tick=function(){try{if(document.documentElement&&document.body){"
                 + "if(top&&!scrollDone&&Date.now()-scrollLastAt>450)driveScroll();"
@@ -673,12 +685,68 @@ public final class MainActivity extends Activity {
 
             WebViewCompat.addWebMessageListener(capture, "SupplierCapture", Collections.singleton("*"),
                 (view, message, origin, mainFrame, frameReply) -> {
-                    if (finished[0] || message.getData() == null || message.getData().length() > 10 * 1024 * 1024) return;
+                    if (finished[0] || message.getData() == null || message.getData().length() > 512 * 1024) return;
                     try {
                         JSONObject data = new JSONObject(message.getData());
                         if (!captureId.equals(data.optString("id", ""))) return;
                         captureMessageCounts[0]++;
                         String kind = data.optString("kind", "");
+                        if ("capture-limit".equals(kind)) {
+                            lastRejectReason[0] = "source_document_exceeds_transport_limit";
+                            lastHtmlInfo[0] = "htmlLength=" + data.optInt("htmlLength", -1) +
+                                ", bodyHtmlLength=" + data.optInt("bodyHtmlLength", -1) +
+                                ", limit=" + data.optInt("limit", -1);
+                            return;
+                        }
+                        if ("document-start".equals(kind)) {
+                            String frameId = data.optString("frameId", "");
+                            int htmlLength = data.optInt("htmlLength", -1);
+                            int bodyLength = data.optInt("bodyHtmlLength", -1);
+                            if (frameId.isEmpty() || htmlLength < 1 || bodyLength < 0 ||
+                                htmlLength > 9 * 1024 * 1024 || bodyLength > 9 * 1024 * 1024) {
+                                lastRejectReason[0] = "invalid_or_oversized_document_stream";
+                                return;
+                            }
+                            pendingDocumentMetadata.put(frameId, data);
+                            pendingDocumentHtml.put(frameId, new StringBuilder(htmlLength));
+                            pendingDocumentBody.put(frameId, new StringBuilder(bodyLength));
+                            return;
+                        }
+                        if ("document-chunk".equals(kind)) {
+                            String frameId = data.optString("frameId", "");
+                            String field = data.optString("field", "");
+                            String chunk = data.optString("data", "");
+                            StringBuilder destination = "html".equals(field) ?
+                                pendingDocumentHtml.get(frameId) :
+                                ("bodyHtml".equals(field) ? pendingDocumentBody.get(frameId) : null);
+                            if (destination == null || chunk.isEmpty() || chunk.length() > 131072 ||
+                                destination.length() + chunk.length() > 9 * 1024 * 1024) {
+                                lastRejectReason[0] = "invalid_or_oversized_document_chunk";
+                                return;
+                            }
+                            destination.append(chunk);
+                            return;
+                        }
+                        if ("document-end".equals(kind)) {
+                            String frameId = data.optString("frameId", "");
+                            JSONObject metadata = pendingDocumentMetadata.remove(frameId);
+                            StringBuilder htmlParts = pendingDocumentHtml.remove(frameId);
+                            StringBuilder bodyParts = pendingDocumentBody.remove(frameId);
+                            if (metadata == null || htmlParts == null || bodyParts == null ||
+                                htmlParts.length() != metadata.optInt("htmlLength", -1) ||
+                                bodyParts.length() != metadata.optInt("bodyHtmlLength", -1)) {
+                                lastRejectReason[0] = "incomplete_document_chunk_stream";
+                                pendingDocumentMetadata.remove(frameId);
+                                pendingDocumentHtml.remove(frameId);
+                                pendingDocumentBody.remove(frameId);
+                                return;
+                            }
+                            metadata.put("kind", "document");
+                            metadata.put("html", htmlParts.toString());
+                            metadata.put("bodyHtml", bodyParts.toString());
+                            data = metadata;
+                            kind = "document";
+                        }
                         if ("script-error".equals(kind)) {
                             lastCaptureScriptError[0] = data.optString("error", "unknown script error");
                             networkSignals.add("CAPTURE_JS_ERROR:" + lastCaptureScriptError[0]);
@@ -785,8 +853,8 @@ public final class MainActivity extends Activity {
                         lastHtmlInfo[0] = "frameId=" + frameId + ", htmlLength=" + html.length() +
                             ", bodyHtmlLength=" + bodyHtml.length() + ", tables=" + tables +
                             ", medicineRows=" + medicineRows;
-                        if (frameId.isEmpty() || html.isEmpty() || html.length() > 5 * 1024 * 1024 ||
-                            bodyHtml.length() > 5 * 1024 * 1024) {
+                        if (frameId.isEmpty() || html.isEmpty() || html.length() > 9 * 1024 * 1024 ||
+                            bodyHtml.length() > 9 * 1024 * 1024) {
                             lastRejectReason[0] = "empty_or_oversized_html_or_missing_frame_id";
                             return;
                         }
@@ -883,22 +951,10 @@ public final class MainActivity extends Activity {
                                 fallbackSnapshotAttempted[0] = true;
                                 lastPageUrl[0] = url;
                                 lastPageTitle[0] = view.getTitle() == null ? "" : view.getTitle();
-                                String fallbackId = JSONObject.quote(captureId);
-                                String fallbackJs = "(function(){try{if(!window.SupplierCapture)return;" +
-                                    "var d=document,html=d.documentElement?d.documentElement.outerHTML:''," +
-                                    "body=d.body?d.body.innerHTML:'',text=(d.body?d.body.innerText:'').slice(0,1200000)," +
-                                    "tables=d.querySelectorAll('table').length,rows=d.querySelectorAll('tr').length," +
-                                    "medicineRows=0;try{medicineRows=Array.from(d.querySelectorAll('tr')).filter(function(r){" +
-                                    "var c=r.querySelectorAll('td,th'),t=(r.innerText||r.textContent||'').trim();" +
-                                    "return c.length>=2&&/[A-Za-z]{3}/.test(t)&&(/%|\\\\b\\\\d+\\\\s*\\\\+\\\\s*\\\\d+\\\\b|\\\\b(?:rs|pkr|tp)\\\\b/i.test(t)||c.length>=3);" +
-                                    "}).length;}catch(e){}" +
-                                    "var frames=Array.from(d.querySelectorAll('iframe,frame')).map(function(f){return {url:f.src||''};});" +
-                                    "window.SupplierCapture.postMessage(JSON.stringify({kind:'document',id:" + fallbackId +
-                                    ",frameId:'native-fallback-main',url:" + JSONObject.quote(url) + ",title:(d.title||'')," +
-                                    "html:html,bodyHtml:body,tables:tables,rows:rows,medicineRows:medicineRows," +
-                                    "mainFrame:true,textLength:text.length,frameCount:frames.length,iframeSources:frames}));" +
-                                    "}catch(e){}})();";
-                                view.evaluateJavascript(fallbackJs, null);
+                                // Reuse the same chunked sender as document-start capture.
+                                // A single evaluateJavascript message can exceed Android's bridge limit.
+                                view.evaluateJavascript(
+                                    "try{if(window.__medListCaptureForce)window.__medListCaptureForce();}catch(e){}", null);
                             }
                         }
                     } catch (Exception ignored) {}
