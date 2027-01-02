@@ -153,6 +153,13 @@ assert.ok(source.includes("var v=el.value"));
 assert.ok(source.includes("vendorName:findVendorName()"));
 assert.ok(source.includes("doc.put(\"vendorName\", data.optString(\"vendorName\", \"\"))"));
 assert.ok(source.includes("captured.optString(\"vendorName\", \"\").trim()"));
+assert.ok(source.includes("data-shop-title],[data-vendor-name],[data-supplier-name],[data-company-name]"));
+assert.ok(source.includes("'vendorName','supplierName','companyName','businessName','storeName','dealerName'"));
+const indexSource = fs.readFileSync(path.join(__dirname, '..', '..', 'templates', 'index.html'), 'utf8');
+assert.match(indexSource, /batch-file-row/);
+assert.match(indexSource, /grid-template-areas: "icon info size" "actions actions actions"/);
+assert.match(indexSource, /batch-file-actions/);
+
 assert.ok(source.includes("return n>=0&&"));
 assert.ok(source.includes("i>n&&"));
 assert.ok(source.includes("pkr"));
