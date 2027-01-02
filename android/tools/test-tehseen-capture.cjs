@@ -27,6 +27,11 @@ assert.equal(
   '',
   'generic wrapper titles and hosting domains must not be mislabeled as the vendor'
 );
+assert.equal(
+  vendorContext.__extractVendor('<script>var OFFLINE_META={offerId:"000141",shopTitle:"DOSANI MEDICOSE",shopAddr:"OFFICE NO 8"};</script>', true, 'ANAS_SUPPLIER_anassystem.com_1798880320375.HTM'),
+  'DOSANI MEDICOSE',
+  'Anas OFFLINE_META.shopTitle must be recognized as the actual supplier name'
+);
 console.log('Native supplier archive vendor detection tests passed.');
 assert.ok(source.includes("normalized.contains(\"medicos\")"), "vendor fallback must inspect captured iframe titles");
 assert.ok(indexSource.includes(".result-card .markdown-box"));
@@ -157,6 +162,7 @@ assert.ok(source.includes("class='+quote+escapeHtml(cls)+quote"));
 assert.ok(source.includes("c.querySelectorAll('input,textarea,select')"));
 assert.ok(source.includes("var v=el.value"));
 assert.ok(source.includes("vendorName:findVendorName()"));
+assert.ok(source.includes("var offlineMeta=src.match(/\\\\bshopTitle"));
 assert.ok(source.includes("doc.put(\"vendorName\", data.optString(\"vendorName\", \"\"))"));
 assert.ok(source.includes("captured.optString(\"vendorName\", \"\").trim()"));
 assert.ok(source.includes("normalized.contains(\"medicos\")"));
