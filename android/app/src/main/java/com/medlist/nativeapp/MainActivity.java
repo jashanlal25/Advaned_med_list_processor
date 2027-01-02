@@ -571,7 +571,7 @@ public final class MainActivity extends Activity {
                             java.util.regex.Matcher metaMatch = shopTitlePattern.matcher(fullHtml);
                             if (metaMatch.find()) {
                                 supplierTitle = metaMatch.group(2).replaceAll("<[^>]*>", " ")
-                                    .replaceAll("&amp;", "&").replaceAll("&quot;", "\\\\\\"")
+                                    .replaceAll("&amp;", "&").replaceAll("&#39;", "'").replaceAll("&nbsp;", " ")
                                     .replaceAll("&#39;", "'").replaceAll("&nbsp;", " ")
                                     .replaceAll("\\s+", " ").trim();
                             }
