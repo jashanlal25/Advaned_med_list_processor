@@ -1217,7 +1217,30 @@
             };
 
             if (isHtml) {
-                const doc = new DOMParser().parseFromString(text, 'text/html');
+                const source = String(text || '');
+                // Native supplier archives carry a small, explicit title header.
+                // Read this metadata as text rather than DOM-parsing a multi-megabyte
+                // table archive on the phone (which can exhaust WebView memory).
+                const decodeAttribute = value => String(value || '')
+                    .replace(/&quot;/gi, '"').replace(/&#39;|&#x27;/gi, "'")
+                    .replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
+                    .replace(/&amp;/gi, '&');
+                const metadata = source.match(/<meta\\s+name=["']medlist-supplier-title["']\\s+content=["']([^"']*)["']/i);
+                if (metadata) {
+                    const candidate = cleanVendorLabel(decodeAttribute(metadata[1]));
+                    if (looksLikeVendor(candidate)) return candidate;
+                }
+                const nativeTitlePattern = /\\bdata-medlist-title=["']([^"']*)["']/gi;
+                let nativeTitle;
+                while ((nativeTitle = nativeTitlePattern.exec(source)) !== null) {
+                    const candidate = cleanVendorLabel(decodeAttribute(nativeTitle[1]));
+                    if (looksLikeVendor(candidate)) return candidate;
+                }
+                // For native archives, don't parse the entire medicine table tree
+                // after the explicit metadata lookup; it contains no better vendor
+                // evidence than the saved source titles.
+                if (/medlist-archive-version/i.test(source)) return fromFilename();
+                const doc = new DOMParser().parseFromString(source, 'text/html');
                 // Prefer an explicit supplier/vendor label over the published-list
                 // title or hosting site's branding (e.g. SSD MEDICOS vs Suleman Traders).
                 const labeledElements = Array.from(doc.querySelectorAll('td,th,p,div,center,strong,b')).slice(0, 120);
@@ -1282,7 +1305,12 @@
                 return;
             }
             const isHtml = ext === '.htm' || ext === '.html';
-            record.blob.text().then(function (text) {
+            const textPromise = isHtml && typeof record.blob.slice === 'function'
+                ? record.blob.slice(0, 256 * 1024).text().then(function (sample) {
+                    return sample.includes('medlist-archive-version') ? sample : record.blob.text();
+                })
+                : record.blob.text();
+            textPromise.then(function (text) {
                 if (!target.isConnected) return;
                 const vendor = extractVendorNameFromText(text, isHtml, record.filename);
                 target.textContent = vendor ? 'Vendor: ' + vendor : 'Vendor not detected';
