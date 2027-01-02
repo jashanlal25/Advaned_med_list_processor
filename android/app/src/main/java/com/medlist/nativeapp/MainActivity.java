@@ -557,6 +557,25 @@ public final class MainActivity extends Activity {
                             break;
                         }
                     }
+                    // If the script-level vendor metadata was not exposed, inspect
+                    // every captured frame title. Anas offer grids commonly render in
+                    // a child frame while the top-level wrapper title is generic.
+                    if (supplierTitle.isEmpty()) {
+                        for (JSONObject captured : documents.values()) {
+                            String frameTitle = captured.optString("title", "").trim();
+                            String normalized = frameTitle.toLowerCase(java.util.Locale.ROOT)
+                                .replaceAll("\\s*(?:[-–—|:]\\s*)?(?:daily\\s+)?(?:offer|price|stock)\\s+list\\s*$", "").trim();
+                            if (normalized.length() >= 4 && normalized.length() <= 100 &&
+                                (normalized.contains("medicos") || normalized.contains("medicose") ||
+                                 normalized.contains("medico") || normalized.contains("pharma") ||
+                                 normalized.contains("pharmacy") || normalized.contains("impex") ||
+                                 normalized.contains("traders") || normalized.contains("medical") ||
+                                 normalized.contains("chemist") || normalized.contains("distributor"))) {
+                                supplierTitle = normalized;
+                                break;
+                            }
+                        }
+                    }
                     if (supplierTitle.isEmpty()) {
                         for (JSONObject captured : documents.values()) {
                             if (captured.optBoolean("mainFrame") && !captured.optString("title", "").isEmpty()) {
