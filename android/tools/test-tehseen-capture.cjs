@@ -167,6 +167,10 @@ assert.ok(source.includes("class='+quote+escapeHtml(cls)+quote"));
 assert.ok(source.includes("c.querySelectorAll('input,textarea,select')"));
 assert.ok(source.includes("var v=el.value"));
 assert.ok(source.includes("vendorName:findVendorName()"));
+assert.ok(source.includes("lastVendorName=''"));
+assert.ok(source.includes("var vendorName=findVendorName();if(!bodyHtml||(bodyHtml===lastSent&&vendorName===lastVendorName))return;"));
+assert.ok(source.includes("lastSent=bodyHtml;lastVendorName=vendorName;snapshots++;"));
+
 assert.ok(source.includes("var offlineMeta=src.match(/\\\\bshopTitle"));
 assert.ok(source.includes("doc.put(\"vendorName\", data.optString(\"vendorName\", \"\"))"));
 assert.ok(source.includes("captured.optString(\"vendorName\", \"\").trim()"));
@@ -179,6 +183,11 @@ const mobileTemplateSource = fs.readFileSync(path.join(__dirname, '..', '..', 't
 assert.match(mobileTemplateSource, /batch-file-row/);
 assert.match(mobileTemplateSource, /grid-template-areas: "icon info size" "actions actions actions"/);
 assert.match(mobileTemplateSource, /batch-file-actions/);
+assert.match(mobileTemplateSource, /box-sizing: border-box !important/);
+assert.match(mobileTemplateSource, /body \{ width: auto; padding-left: 12px; padding-right: 12px; \}/);
+const chatbotWidgetSource = fs.readFileSync(path.join(__dirname, '..', '..', 'templates', 'chatbot_widget.html'), 'utf8');
+assert.match(chatbotWidgetSource, /position: fixed !important; top: auto !important; left: auto !important; right: 12px !important/);
+
 
 assert.ok(source.includes("return n>=0&&"));
 assert.ok(source.includes("i>n&&"));
