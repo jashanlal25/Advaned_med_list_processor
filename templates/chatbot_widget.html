@@ -2,7 +2,7 @@
 <style>
 /* ── Bubble ── */
 #cb-bubble {
-  position: fixed !important; inset: auto 16px calc(16px + env(safe-area-inset-bottom, 0px)) auto; z-index: 9999;
+  position: fixed !important; top: auto !important; left: auto !important; right: 12px !important; bottom: calc(12px + env(safe-area-inset-bottom, 0px)) !important; z-index: 2147483000;
   transform: translateZ(0);
   width: 56px; height: 56px; border-radius: 50%;
   background: linear-gradient(135deg,#0f172a,#1d4ed8);
@@ -22,7 +22,7 @@
 
 /* ── Panel ── */
 #cb-panel {
-  position: fixed !important; inset: auto 16px calc(84px + env(safe-area-inset-bottom, 0px)) auto; z-index: 9999;
+  position: fixed !important; top: auto !important; left: auto !important; right: 12px !important; bottom: calc(80px + env(safe-area-inset-bottom, 0px)) !important; z-index: 2147482999;
   transform: translateZ(0);
   width: 370px;
   max-height: min(560px, calc(100vh - 110px));
