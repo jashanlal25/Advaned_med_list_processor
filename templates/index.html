@@ -1255,7 +1255,7 @@
 
                 const earlyElements = Array.from(doc.querySelectorAll('td,th,p,div,center,strong,b')).slice(0, 60);
                 for (const node of earlyElements) {
-                    const candidate = clean(node.textContent);
+                    const candidate = cleanVendorLabel(node.textContent);
                     if (looksLikeVendor(candidate)) return candidate;
                 }
                 const title = cleanVendorLabel(doc.querySelector('title')?.textContent);
