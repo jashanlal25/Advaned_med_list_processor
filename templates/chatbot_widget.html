@@ -2,7 +2,8 @@
 <style>
 /* ── Bubble ── */
 #cb-bubble {
-  position: fixed; bottom: 24px; right: 24px; z-index: 9999;
+  position: fixed !important; inset: auto 16px calc(16px + env(safe-area-inset-bottom, 0px)) auto; z-index: 9999;
+  transform: translateZ(0);
   width: 56px; height: 56px; border-radius: 50%;
   background: linear-gradient(135deg,#0f172a,#1d4ed8);
   color: #fff; border: none; cursor: pointer;
@@ -21,7 +22,8 @@
 
 /* ── Panel ── */
 #cb-panel {
-  position: fixed; bottom: 92px; right: 24px; z-index: 9999;
+  position: fixed !important; inset: auto 16px calc(84px + env(safe-area-inset-bottom, 0px)) auto; z-index: 9999;
+  transform: translateZ(0);
   width: 370px;
   max-height: min(560px, calc(100vh - 110px));
   max-width: calc(100vw - 32px);
