@@ -594,6 +594,27 @@
             .stats { gap: 8px; }
             .stat-item { padding: 10px 12px; }
             .markdown-box { font-size: 14px; line-height: 1.45; }
+            .result-card { padding: 14px !important; }
+            .result-card .markdown-box {
+                font-size: 14px;
+                line-height: 1.45;
+                min-height: 220px;
+                max-height: 48vh;
+                padding: 12px;
+            }
+            .result-card .actions {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 8px;
+            }
+            .result-card .actions .btn {
+                width: 100%;
+                min-height: 42px;
+                margin: 0;
+                padding: 10px 6px;
+                font-size: 13px;
+                white-space: normal;
+            }
             .actions { gap: 6px; }
             .actions .btn { flex: 1 1 auto; }
 
