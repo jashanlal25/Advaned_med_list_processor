@@ -546,8 +546,17 @@ public final class MainActivity extends Activity {
                     int duplicates = 0;
                     long sourceBytes = 0;
                     StringBuilder archive = new StringBuilder();
+                    String supplierTitle = lastPageTitle[0] == null ? "" : lastPageTitle[0];
+                    for (JSONObject captured : documents.values()) {
+                        if (captured.optBoolean("mainFrame") && !captured.optString("title", "").isEmpty()) {
+                            supplierTitle = captured.optString("title", "");
+                            break;
+                        }
+                    }
                     archive.append("<!doctype html><html><head><meta charset=\"utf-8\">")
-                        .append("<meta name=\"medlist-archive-version\" content=\"2\">")
+                        .append("<meta name=\"medlist-archive-version\" content=\"3\">")
+                        .append("<meta name=\"medlist-supplier-title\" content=\"")
+                        .append(htmlAttribute(supplierTitle)).append("\">")
                         .append("<title>Med List Supplier Capture</title></head><body>");
                     Set<String> seenHtml = new HashSet<>();
                     for (JSONObject doc : documents.values()) {
