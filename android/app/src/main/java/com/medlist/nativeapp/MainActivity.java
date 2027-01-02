@@ -563,9 +563,9 @@ public final class MainActivity extends Activity {
                     // bodyHtml when building the compact upload archive.
                     if (supplierTitle.isEmpty()) {
                         java.util.regex.Pattern shopTitlePattern = java.util.regex.Pattern.compile(
-                            "(?is)\\bOFFLINE_META\\s*=\\s*\\{.{0,5000}?\\bshopTitle\\s*:\\s*(['\\"])(.*?)\\1");
+                            "(?is)\\bOFFLINE_META\\s*=\\s*\\{.{0,5000}?\\bshopTitle\\s*:\\s*(['\\x22])(.*?)\\1");
                         java.util.regex.Pattern shopHeadingPattern = java.util.regex.Pattern.compile(
-                            "(?is)<h1\\b[^>]*class\\s*=\\s*(['\\"])[^'\\"]*\\bshopname\\b[^'\\"]*\\1[^>]*>(.*?)</h1>");
+                            "(?is)<h1\\b[^>]*class\\s*=\\s*(['\\x22])[^'\\x22]*\\bshopname\\b[^'\\x22]*\\1[^>]*>(.*?)</h1>");
                         for (JSONObject captured : documents.values()) {
                             String fullHtml = captured.optString("html", "");
                             java.util.regex.Matcher metaMatch = shopTitlePattern.matcher(fullHtml);
