@@ -566,12 +566,12 @@ public final class MainActivity extends Activity {
                         String sourceUrl = htmlAttribute(doc.optString("safeUrl", ""));
                         String title = htmlAttribute(doc.optString("title", ""));
                         String frameId = htmlAttribute(doc.optString("frameId", ""));
-                        archive.append("<article class=\\"medlist-document\\" data-medlist-source-url=\\"")
-                            .append(sourceUrl).append("\\" data-medlist-title=\\"").append(title)
-                            .append("\\" data-medlist-frame-id=\\"").append(frameId)
-                            .append("\\" data-medlist-main-frame=\\"").append(doc.optBoolean("mainFrame") ? "true" : "false")
-                            .append("\\" data-medlist-supplier=\\"").append(htmlAttribute(supplierRoot)).append("\\">")
-                            .append("<div class=\\"medlist-parsed-body\\">").append(bodyHtml).append("</div>")
+                        archive.append("<article class=\"medlist-document\" data-medlist-source-url=\"")
+                            .append(sourceUrl).append("\" data-medlist-title=\"").append(title)
+                            .append("\" data-medlist-frame-id=\"").append(frameId)
+                            .append("\" data-medlist-main-frame=\"").append(doc.optBoolean("mainFrame") ? "true" : "false")
+                            .append("\" data-medlist-supplier=\"").append(htmlAttribute(supplierRoot)).append("\">")
+                            .append("<div class=\"medlist-parsed-body\">").append(bodyHtml).append("</div>")
                             .append("</article>");
                         totalTables += doc.optInt("tables", 0);
                         totalRows += doc.optInt("rows", 0);
