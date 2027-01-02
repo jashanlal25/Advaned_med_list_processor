@@ -1378,6 +1378,14 @@
                     const candidate = cleanVendorLabel(decodeAttribute(nativeTitle[1]));
                     if (looksLikeVendor(candidate)) return candidate;
                 }
+                // Anas offline offer pages expose the supplier in OFFLINE_META.shopTitle.
+                // Inspect this small script assignment in raw source before the native-archive
+                // fast exit; DOMParser is intentionally skipped for large captured tables.
+                const offlineMeta = source.match(/\\bOFFLINE_META\\s*=\\s*\\{[\\s\\S]{0,5000}?\\bshopTitle\\s*:\\s*(["'])(.*?)\\1/i);
+                if (offlineMeta) {
+                    const candidate = cleanVendorLabel(decodeAttribute(offlineMeta[2]));
+                    if (looksLikeVendor(candidate)) return candidate;
+                }
                 // For native archives, don't parse the entire medicine table tree
                 // after the explicit metadata lookup; it contains no better vendor
                 // evidence than the saved source titles.
