@@ -7,43 +7,25 @@ const activityPath = path.join(__dirname, '..', 'app', 'src', 'main', 'java',
   'com', 'medlist', 'nativeapp', 'MainActivity.java');
 const source = fs.readFileSync(activityPath, 'utf8');
 
-// Native supplier archives carry the original page title as
-// article[data-medlist-title]. Verify the Files-ready detector reads this
-// metadata and strips the generic "Offer List" suffix before validation.
+// Native supplier archives carry an explicit supplier title in a small meta tag.
+// Test the raw-text path used by Files-ready detection; DOMParser must not be needed.
 const indexPath = path.join(__dirname, '..', '..', 'templates', 'index.html');
 const indexSource = fs.readFileSync(indexPath, 'utf8');
 const vendorStart = indexSource.indexOf('function extractVendorNameFromText(');
 const vendorEnd = indexSource.indexOf('function detectBatchVendor(', vendorStart);
 assert.ok(vendorStart >= 0 && vendorEnd > vendorStart, 'vendor detector must exist');
 const vendorFunction = indexSource.slice(vendorStart, vendorEnd);
-let capturedSupplierTitle = 'DOSANI MEDICOSE — Offer List';
-class VendorTestDOMParser {
-  parseFromString() {
-    return {
-      querySelectorAll(selector) {
-        if (selector === 'article.medlist-document') {
-          return [{ getAttribute(name) {
-            return name === 'data-medlist-title' ? capturedSupplierTitle : '';
-          } }];
-        }
-        return [];
-      },
-      querySelector() { return null; }
-    };
-  }
-}
-const vendorContext = { DOMParser: VendorTestDOMParser };
-vm.runInNewContext(vendorFunction + '\nglobalThis.__extractVendor = extractVendorNameFromText;', vendorContext);
+const vendorContext = { DOMParser: class { parseFromString() { throw new Error('native archive should not be DOM-parsed'); } } };
+vm.runInNewContext(vendorFunction + '\\nglobalThis.__extractVendor = extractVendorNameFromText;', vendorContext);
 assert.equal(
-  vendorContext.__extractVendor('', true, 'ANAS_SUPPLIER_anassystem.com_1798880320375.HTM'),
+  vendorContext.__extractVendor('<meta name="medlist-archive-version" content="3"><meta name="medlist-supplier-title" content="DOSANI MEDICOSE — Offer List">', true, 'ANAS_SUPPLIER_anassystem.com_1798880320375.HTM'),
   'DOSANI MEDICOSE',
-  'native Anas capture should identify the actual vendor from the source page title'
+  'native capture must extract DOSANI from the compact archive metadata without parsing the full file'
 );
-capturedSupplierTitle = 'Med List Supplier Capture';
 assert.equal(
-  vendorContext.__extractVendor('', true, 'ANAS_SUPPLIER_anassystem.com_1798880320375.HTM'),
+  vendorContext.__extractVendor('<meta name="medlist-archive-version" content="3"><meta name="medlist-supplier-title" content="Med List Supplier Capture">', true, 'ANAS_SUPPLIER_anassystem.com_1798880320375.HTM'),
   '',
-  'generic wrapper titles and hosting domains must not be mislabelled as the vendor'
+  'generic wrapper titles and hosting domains must not be mislabeled as the vendor'
 );
 console.log('Native supplier archive vendor detection tests passed.');
 
@@ -140,7 +122,7 @@ assert.match(source, /X-MedList-Capture-Route/);
 assert.match(source, /driveScroll/);
 assert.match(source, /scrollStable>=3/);
 assert.match(source, /iframeSources:iframeSources/);
-assert.match(source, /medlist-srcdoc-capture/);
+assert.match(source, /var compactTables=function\(d\)/);
 assert.match(source, /srcdocLength/);
 assert.match(source, /knownFrameHosts/);
 assert.match(source, /declaredOpaqueFrame/);
@@ -158,7 +140,7 @@ assert.match(source, /fallbackFramesOpened/);
 assert.match(source, /capture\.loadUrl\(fallbackUrl\)/);
 assert.match(source, /knownFrameHosts\.contains\(normalizeCaptureHost\(uri\.getHost\(\)\)\)/);
 assert.match(source, /lastChange=0;send\(\)/);
-assert.ok(source.includes("var medicineRows=rows.filter"));
+assert.ok(source.includes("var medicineRows=rows.filter(isMedicineRow).length"));
 assert.ok(source.includes("return n>=0&&"));
 assert.ok(source.includes("i>n&&"));
 assert.ok(source.includes("pkr"));
@@ -171,6 +153,12 @@ assert.ok(source.includes("kind:'document-start'"));
 assert.ok(source.includes("kind:'document-chunk'"));
 assert.ok(source.includes("kind:'document-end'"));
 assert.ok(source.includes("postChunks('html',html);postChunks('bodyHtml',bodyHtml)"));
+assert.ok(source.includes("var bodyHtml=compactTables(document)"));
+assert.ok(source.includes("var valid=tr.filter(isMedicineRow)"));
+assert.ok(source.includes("lastSent=bodyHtml"));
+assert.doesNotMatch(source, /var html=root\.outerHTML/);
+assert.doesNotMatch(source, /bodyHtml=body\.innerHTML/);
+assert.match(indexSource, /slice\(0, 256 \* 1024\)\.text\(\)/);
 assert.ok(source.includes("message.getData().length() > 512 * 1024"));
 assert.ok(source.includes("pendingDocumentMetadata"));
 assert.ok(source.includes("pendingDocumentHtml"));
