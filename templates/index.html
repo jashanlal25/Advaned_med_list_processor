@@ -1084,6 +1084,81 @@
             font-size: 13px;
             margin-top: 8px;
         }
+
+        /* Final phone-width safeguards for the processed result view. */
+        @media screen and (max-width: 768px) {
+            html, body {
+                width: 100%;
+                max-width: 100%;
+                overflow-x: clip;
+            }
+            .container, #resultsContainer, .result-card, .result-header,
+            .result-title, .stats, .section-title {
+                width: 100%;
+                max-width: 100%;
+                min-width: 0;
+            }
+            .result-card {
+                padding: 14px !important;
+                margin-left: 0 !important;
+                margin-right: 0 !important;
+                overflow: hidden;
+            }
+            .result-header {
+                display: flex;
+                flex-direction: column;
+                align-items: stretch;
+            }
+            .result-title {
+                display: flex;
+                flex-wrap: wrap;
+                overflow-wrap: anywhere;
+                word-break: break-word;
+            }
+            .result-card .stats {
+                display: grid;
+                grid-template-columns: minmax(0, 1fr);
+                gap: 8px;
+                margin-left: 0;
+                margin-right: 0;
+            }
+            .result-card .stat-item {
+                width: 100%;
+                min-width: 0;
+                margin: 0;
+            }
+            .result-card .markdown-box {
+                display: block;
+                width: 100% !important;
+                min-width: 0 !important;
+                max-width: 100% !important;
+                min-height: 220px;
+                max-height: 48vh;
+                resize: vertical;
+                white-space: pre-wrap;
+                overflow-wrap: anywhere;
+            }
+            .result-card .actions {
+                display: grid !important;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                width: 100%;
+                min-width: 0;
+                gap: 8px;
+                margin-left: 0;
+                margin-right: 0;
+            }
+            .result-card .actions .btn {
+                width: 100%;
+                min-width: 0;
+                min-height: 42px;
+                margin: 0;
+                padding: 9px 5px;
+                font-size: 12px;
+                line-height: 1.25;
+                white-space: normal;
+                overflow-wrap: anywhere;
+            }
+        }
     </style>
 </head>
 <body>
