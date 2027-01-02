@@ -32,6 +32,11 @@ assert.equal(
   'DOSANI MEDICOSE',
   'Anas OFFLINE_META.shopTitle must be recognized as the actual supplier name'
 );
+assert.equal(
+  vendorContext.__extractVendor('<meta name="medlist-archive-version" content="3"><script>var OFFLINE_META={offerId:"000141",shopTitle:"DOSANI MEDICOSE",shopAddr:"OFFICE NO 8"};</script>', true, 'ANAS_SUPPLIER_anassystem.com_1798880320375.HTM'),
+  'DOSANI MEDICOSE',
+  'native Anas archive must inspect OFFLINE_META before filename fallback'
+);
 console.log('Native supplier archive vendor detection tests passed.');
 assert.ok(source.includes("normalized.contains(\"medicos\")"), "vendor fallback must inspect captured iframe titles");
 assert.ok(indexSource.includes(".result-card .markdown-box"));
