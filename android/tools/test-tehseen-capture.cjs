@@ -341,7 +341,7 @@ assert.doesNotThrow(() => new vm.Script(bridgeScript), 'Java-decoded generic fet
 assert.match(source, /handler\.postDelayed\(timeout, 75000\)/);
 assert.match(source, /document\.documentElement&&document\.body/);
 assert.ok(source.includes("allFramesLoaded&&Date.now()-lastChange>1500"));
-assert.ok(source.includes("document.readyState==='complete'"));
+assert.ok(!source.includes("if(top&&scrollDone&&!topDone&&document.readyState==='complete'"));
 assert.ok(source.includes("Date.now()-lastChange>5000"));
 assert.ok(!source.includes("Date.now()-started>20000"));
 assert.ok(source.includes("supplier_document_ready_timeout"));
