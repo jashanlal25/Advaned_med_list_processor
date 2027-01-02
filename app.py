@@ -627,6 +627,17 @@ def upload_file():
             html_content = file.read().decode('latin-1')
 
         results = process_htm_content(html_content, decrease_value, stock_format, new_format, discount_end_mark)
+        # A native supplier capture must never appear successfully processed with
+        # zero items. Return parser diagnostics so a bad compact archive is visible.
+        native_archive = bool(BeautifulSoup(html_content, "html.parser").find("article", class_="medlist-document"))
+        if native_archive and not results:
+            from medicine_html_extractor import collect_import_diagnostics
+            diagnostics = collect_import_diagnostics(html_content, results)
+            return jsonify({
+                'error': 'Supplier page was captured, but no medicine rows could be extracted.',
+                'details': 'The compacted archive has no rows accepted by the medicine parser. Re-import using the updated capture build.',
+                'diagnostics': diagnostics
+            }), 422
         text_output = generate_text_output(results, separator, extended=extended_output)
 
         filename_base = os.path.splitext(secure_filename(file.filename))[0]
