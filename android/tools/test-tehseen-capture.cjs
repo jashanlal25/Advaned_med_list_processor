@@ -33,7 +33,7 @@ class VendorTestDOMParser {
   }
 }
 const vendorContext = { DOMParser: VendorTestDOMParser };
-vm.runInNewContext(vendorFunction + '\\nglobalThis.__extractVendor = extractVendorNameFromText;', vendorContext);
+vm.runInNewContext(vendorFunction + '\nglobalThis.__extractVendor = extractVendorNameFromText;', vendorContext);
 assert.equal(
   vendorContext.__extractVendor('', true, 'ANAS_SUPPLIER_anassystem.com_1798880320375.HTM'),
   'DOSANI MEDICOSE',
