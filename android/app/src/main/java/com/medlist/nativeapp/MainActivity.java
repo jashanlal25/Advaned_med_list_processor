@@ -655,7 +655,7 @@ public final class MainActivity extends Activity {
                 + "readyState:document.readyState,html:html,bodyHtml:bodyHtml,tables:tables.length,rows:rows.length,"
                 + "medicineRows:medicineRows,mainFrame:top,textLength:text.length,frameCount:frames.length,iframeSources:iframeSources};"
                 + "window.SupplierCapture.postMessage(JSON.stringify(payload));lastSent=html;snapshots++;"
-                + "}catch(e){try{window.SupplierCapture.postMessage(JSON.stringify({kind:'script-error',id:session,error:String(e).slice(0,200)}));}catch(x){}}};
+                + "}catch(e){try{window.SupplierCapture.postMessage(JSON.stringify({kind:'script-error',id:session,error:String(e).slice(0,200)}));}catch(x){}}};"
                 + "var tick=function(){try{if(document.documentElement&&document.body){"
                 + "if(top&&!scrollDone&&Date.now()-scrollLastAt>450)driveScroll();"
                 + "if(Date.now()-lastChange>700)send();"
