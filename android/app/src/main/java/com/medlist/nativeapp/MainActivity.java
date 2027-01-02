@@ -580,7 +580,7 @@ public final class MainActivity extends Activity {
                                 if (headingMatch.find()) {
                                     supplierTitle = headingMatch.group(2).replaceAll("<[^>]*>", " ")
                                         .replaceAll("&amp;", "&").replaceAll("&nbsp;", " ")
-                                        .replaceAll("\\\\s+", " ").trim();
+                                        .replaceAll("\\s+", " ").trim();
                                 }
                             }
                             if (!supplierTitle.isEmpty()) break;
