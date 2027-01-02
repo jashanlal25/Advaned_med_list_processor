@@ -551,27 +551,27 @@ public final class MainActivity extends Activity {
                         .append("<title>Med List Supplier Capture</title></head><body>");
                     Set<String> seenHtml = new HashSet<>();
                     for (JSONObject doc : documents.values()) {
-                        String sourceHtml = doc.optString("html", "");
                         String bodyHtml = doc.optString("bodyHtml", "");
-                        if (sourceHtml.isEmpty()) continue;
-                        String fingerprint = Integer.toHexString(sourceHtml.hashCode()) + ":" + sourceHtml.length();
+                        if (bodyHtml.isEmpty()) continue;
+                        // bodyHtml already contains the rendered document body. The previous
+                        // archive also embedded the complete outerHTML as Base64, duplicating
+                        // the same page and adding ~33% Base64 overhead. Keep only the parsed
+                        // body needed by the server-side medicine-row extractor.
+                        String fingerprint = Integer.toHexString(bodyHtml.hashCode()) + ":" + bodyHtml.length();
                         if (!seenHtml.add(fingerprint)) { duplicates++; continue; }
-                        byte[] raw = sourceHtml.getBytes(StandardCharsets.UTF_8);
+                        byte[] raw = bodyHtml.getBytes(StandardCharsets.UTF_8);
                         sourceBytes += raw.length;
                         if (sourceBytes > 9L * 1024L * 1024L)
                             throw new IOException("Supplier page archive exceeds the 9 MB source limit.");
-                        String encoded = android.util.Base64.encodeToString(raw, android.util.Base64.NO_WRAP);
                         String sourceUrl = htmlAttribute(doc.optString("safeUrl", ""));
                         String title = htmlAttribute(doc.optString("title", ""));
                         String frameId = htmlAttribute(doc.optString("frameId", ""));
-                        archive.append("<article class=\"medlist-document\" data-medlist-source-url=\"")
-                            .append(sourceUrl).append("\" data-medlist-title=\"").append(title)
-                            .append("\" data-medlist-frame-id=\"").append(frameId)
-                            .append("\" data-medlist-main-frame=\"").append(doc.optBoolean("mainFrame") ? "true" : "false")
-                            .append("\" data-medlist-supplier=\"").append(htmlAttribute(supplierRoot)).append("\">")
-                            .append("<script type=\"application/x-medlist-source\" data-encoding=\"base64\">")
-                            .append(encoded).append("</script>")
-                            .append("<div class=\"medlist-parsed-body\">").append(bodyHtml).append("</div>")
+                        archive.append("<article class=\\"medlist-document\\" data-medlist-source-url=\\"")
+                            .append(sourceUrl).append("\\" data-medlist-title=\\"").append(title)
+                            .append("\\" data-medlist-frame-id=\\"").append(frameId)
+                            .append("\\" data-medlist-main-frame=\\"").append(doc.optBoolean("mainFrame") ? "true" : "false")
+                            .append("\\" data-medlist-supplier=\\"").append(htmlAttribute(supplierRoot)).append("\\">")
+                            .append("<div class=\\"medlist-parsed-body\\">").append(bodyHtml).append("</div>")
                             .append("</article>");
                         totalTables += doc.optInt("tables", 0);
                         totalRows += doc.optInt("rows", 0);
