@@ -1050,6 +1050,20 @@ public final class MainActivity extends Activity {
             toolbar.setVisibility(View.VISIBLE);
             status.setText("GENERIC route: Loading supplier documents and waiting for dynamic content…");
             capture.loadUrl(target);
+            // Do not leave the import UI busy forever if the supplier page never
+            // reaches document-ready. A loading page must not be reported as captured.
+            handler.postDelayed(() -> {
+                if (finished[0] || topDone[0]) return;
+                lastRejectReason[0] = "supplier_document_ready_timeout";
+                String detail = "Supplier page did not reach readyState=complete within 75 seconds."
+                    + " Last readyState=" + lastReadyState[0]
+                    + ", messages=" + captureMessageCounts[0]
+                    + ", documents=" + captureMessageCounts[1]
+                    + ", networkSignals=" + networkSignals.toString();
+                sendGenericCaptureError(reply, captureId,
+                    "Supplier page did not finish loading. Please retry the link; the page was not treated as a successful capture. " + detail);
+                cleanup.run();
+            }, 75000);
         });
     }
 
