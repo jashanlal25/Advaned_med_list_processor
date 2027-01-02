@@ -1892,6 +1892,21 @@
                     if (response.status === 413) {
                         throw new Error('File too large. Please upload a smaller file (max 4MB on free hosting).');
                     }
+                    // Preserve structured parser diagnostics from native supplier archives.
+                    const failure = await response.json().catch(function () { return null; });
+                    if (failure && failure.error) {
+                        const diagnosticText = failure.diagnostics
+                            ? '\\n\\nExtraction diagnostics:\\n' + JSON.stringify(failure.diagnostics, null, 2)
+                            : '';
+                        loading.classList.remove('show');
+                        showDetailedError(
+                            'File Processing Error',
+                            failure.error,
+                            (failure.details || '') + diagnosticText || null
+                        );
+                        settingsPanel.style.display = 'block';
+                        return;
+                    }
                     throw new Error(`Server error (${response.status}). Please try again.`);
                 }
 
