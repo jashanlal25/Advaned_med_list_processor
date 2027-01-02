@@ -1896,7 +1896,7 @@
                     const failure = await response.json().catch(function () { return null; });
                     if (failure && failure.error) {
                         const diagnosticText = failure.diagnostics
-                            ? '\\n\\nExtraction diagnostics:\\n' + JSON.stringify(failure.diagnostics, null, 2)
+                            ? '\n\nExtraction diagnostics:\n' + JSON.stringify(failure.diagnostics, null, 2)
                             : '';
                         loading.classList.remove('show');
                         showDetailedError(
