@@ -1225,12 +1225,12 @@
                     .replace(/&quot;/gi, '"').replace(/&#39;|&#x27;/gi, "'")
                     .replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
                     .replace(/&amp;/gi, '&');
-                const metadata = source.match(/<meta\\s+name=["']medlist-supplier-title["']\\s+content=["']([^"']*)["']/i);
+                const metadata = source.match(/<meta\s+name=["']medlist-supplier-title["']\s+content=["']([^"']*)["']/i);
                 if (metadata) {
                     const candidate = cleanVendorLabel(decodeAttribute(metadata[1]));
                     if (looksLikeVendor(candidate)) return candidate;
                 }
-                const nativeTitlePattern = /\\bdata-medlist-title=["']([^"']*)["']/gi;
+                const nativeTitlePattern = /\bdata-medlist-title=["']([^"']*)["']/gi;
                 let nativeTitle;
                 while ((nativeTitle = nativeTitlePattern.exec(source)) !== null) {
                     const candidate = cleanVendorLabel(decodeAttribute(nativeTitle[1]));
