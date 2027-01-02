@@ -166,7 +166,8 @@ assert.ok(source.includes("class='+quote+escapeHtml(cls)+quote"));
 
 assert.ok(source.includes("c.querySelectorAll('input,textarea,select')"));
 assert.ok(source.includes("var v=el.value"));
-assert.ok(source.includes("vendorName:findVendorName()"));
+assert.ok(source.includes("var vendorName=findVendorName();"));
+assert.ok(source.includes("vendorName:vendorName"));
 assert.ok(source.includes("lastVendorName=''"));
 assert.ok(source.includes("var vendorName=findVendorName();if(!bodyHtml||(bodyHtml===lastSent&&vendorName===lastVendorName))return;"));
 assert.ok(source.includes("lastSent=bodyHtml;lastVendorName=vendorName;snapshots++;"));
