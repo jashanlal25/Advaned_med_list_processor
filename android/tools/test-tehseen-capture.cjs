@@ -363,7 +363,7 @@ assert.ok(captureStart >= 0 && captureEnd > captureStart, 'native capture script
 const captureBlock = source.slice(captureStart, captureEnd);
 const captureParts = [...captureBlock.matchAll(/(?:String captureScript\s*=\s*|\+\s*)"((?:\\.|[^"\\])*)"/g)];
 assert.ok(captureParts.length > 20, 'capture script string fragments must be found');
-const captureScript = captureParts.map(m => decodeJavaString(m[1])).join('').replace('var session=;', "var session='ci-session';");
+const captureScript = captureParts.map(m => decodeJavaString(m[1])).join('').replace('var session=;', "var session='ci-session';").replace('var fastAnasCapture=;', 'var fastAnasCapture=false;');
 assert.doesNotThrow(() => new vm.Script(captureScript), 'Java-decoded native capture script must be valid JavaScript');
 
 console.log('Legacy website generic supplier bridge contract tests passed.');
