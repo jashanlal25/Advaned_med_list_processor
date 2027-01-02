@@ -17,7 +17,24 @@ _CODE = re.compile(r"^[A-Za-z]{0,3}[-/]?\d{2,}[A-Za-z0-9/-]*$")
 
 
 def _text(cell):
-    return " ".join(cell.stripped_strings).strip()
+    """Read visible text plus live form-control values from supplier cells."""
+    values = list(cell.stripped_strings)
+    for field in cell.find_all(["input", "textarea"]):
+        value = (field.get("value") or field.get_text(" ", strip=True) or "").strip()
+        if value and value not in values:
+            values.append(value)
+    for select in cell.find_all("select"):
+        option = select.find("option", selected=True) or select.find("option")
+        if option:
+            value = (option.get("value") or option.get_text(" ", strip=True) or "").strip()
+            if value and value not in values:
+                values.append(value)
+    for attribute in ("data-name", "data-value", "data-code", "data-disc",
+                      "data-tp", "data-bonus", "data-tax", "value"):
+        value = str(cell.get(attribute) or "").strip()
+        if value and value not in values:
+            values.append(value)
+    return " ".join(values).strip()
 
 
 def _header_kind(value):
