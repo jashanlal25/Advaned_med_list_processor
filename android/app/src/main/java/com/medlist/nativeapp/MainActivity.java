@@ -557,6 +557,35 @@ public final class MainActivity extends Activity {
                             break;
                         }
                     }
+                    // Read Anas business identity from the complete captured HTML,
+                    // not only the rendered body. OFFLINE_META and .shopname commonly
+                    // live in the document head, which is intentionally omitted from
+                    // bodyHtml when building the compact upload archive.
+                    if (supplierTitle.isEmpty()) {
+                        java.util.regex.Pattern shopTitlePattern = java.util.regex.Pattern.compile(
+                            "(?is)\\\\bOFFLINE_META\\\\s*=\\\\s*\\\\{.{0,5000}?\\\\bshopTitle\\\\s*:\\\\s*(['\\\"])(.*?)\\\\1");
+                        java.util.regex.Pattern shopHeadingPattern = java.util.regex.Pattern.compile(
+                            "(?is)<h1\\\\b[^>]*class\\\\s*=\\\\s*(['\\\"])[^'\\\"]*\\\\bshopname\\\\b[^'\\\"]*\\\\1[^>]*>(.*?)</h1>");
+                        for (JSONObject captured : documents.values()) {
+                            String fullHtml = captured.optString("html", "");
+                            java.util.regex.Matcher metaMatch = shopTitlePattern.matcher(fullHtml);
+                            if (metaMatch.find()) {
+                                supplierTitle = metaMatch.group(2).replaceAll("<[^>]*>", " ")
+                                    .replaceAll("&amp;", "&").replaceAll("&quot;", "\\\\\\"")
+                                    .replaceAll("&#39;", "'").replaceAll("&nbsp;", " ")
+                                    .replaceAll("\\\\s+", " ").trim();
+                            }
+                            if (supplierTitle.isEmpty()) {
+                                java.util.regex.Matcher headingMatch = shopHeadingPattern.matcher(fullHtml);
+                                if (headingMatch.find()) {
+                                    supplierTitle = headingMatch.group(2).replaceAll("<[^>]*>", " ")
+                                        .replaceAll("&amp;", "&").replaceAll("&nbsp;", " ")
+                                        .replaceAll("\\\\s+", " ").trim();
+                                }
+                            }
+                            if (!supplierTitle.isEmpty()) break;
+                        }
+                    }
                     // If the script-level vendor metadata was not exposed, inspect
                     // every captured frame title. Anas offer grids commonly render in
                     // a child frame while the top-level wrapper title is generic.
