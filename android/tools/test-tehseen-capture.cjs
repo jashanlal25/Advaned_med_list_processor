@@ -28,6 +28,12 @@ assert.equal(
   'generic wrapper titles and hosting domains must not be mislabeled as the vendor'
 );
 console.log('Native supplier archive vendor detection tests passed.');
+assert.ok(source.includes("normalized.contains(\"medicos\")"), "vendor fallback must inspect captured iframe titles");
+assert.ok(indexSource.includes(".result-card .markdown-box"));
+assert.ok(indexSource.includes("grid-template-columns: repeat(2, minmax(0, 1fr))"));
+assert.ok(indexSource.includes("overflow-x: clip"));
+assert.ok(indexSource.includes(".result-card .stat-item"));
+
 
 // The Python offer parser accepts basic Tehseen rows with four cells.
 // Keep native capture aligned with that contract so valid rows are not discarded.
