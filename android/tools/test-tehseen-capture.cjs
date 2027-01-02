@@ -172,7 +172,8 @@ assert.ok(source.includes("lastVendorName=''"));
 assert.ok(source.includes("var vendorName=findVendorName();if(!bodyHtml||(bodyHtml===lastSent&&vendorName===lastVendorName))return;"));
 assert.ok(source.includes("lastSent=bodyHtml;lastVendorName=vendorName;snapshots++;"));
 
-assert.ok(source.includes("var offlineMeta=src.match(/\\\\bshopTitle"));
+assert.ok(source.includes("var offlineAt=src.indexOf('OFFLINE_META')"));
+assert.ok(source.includes("metaText.indexOf('shopTitle')"));
 assert.ok(source.includes("doc.put(\"vendorName\", data.optString(\"vendorName\", \"\"))"));
 assert.ok(source.includes("captured.optString(\"vendorName\", \"\").trim()"));
 assert.ok(source.includes("normalized.contains(\"medicos\")"));
