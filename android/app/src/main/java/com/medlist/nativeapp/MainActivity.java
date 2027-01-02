@@ -421,6 +421,8 @@ public final class MainActivity extends Activity {
             final Map<String, JSONObject> pendingDocumentMetadata = new HashMap<>();
             final Map<String, StringBuilder> pendingDocumentHtml = new HashMap<>();
             final Map<String, StringBuilder> pendingDocumentBody = new HashMap<>();
+            final Map<String, Integer> pendingHtmlNextChunk = new HashMap<>();
+            final Map<String, Integer> pendingBodyNextChunk = new HashMap<>();
             final Set<String> knownFrameHosts = Collections.synchronizedSet(new HashSet<>());
             final LinkedHashSet<String> fallbackFrameUrls = new LinkedHashSet<>();
             final Set<String> visitedFallbackFrameUrls = new HashSet<>();
@@ -450,6 +452,8 @@ public final class MainActivity extends Activity {
                 pendingDocumentMetadata.clear();
                 pendingDocumentHtml.clear();
                 pendingDocumentBody.clear();
+                pendingHtmlNextChunk.clear();
+                pendingBodyNextChunk.clear();
                 busy = false;
                 toolbar.setVisibility(View.GONE);
             };
@@ -710,6 +714,8 @@ public final class MainActivity extends Activity {
                             pendingDocumentMetadata.put(frameId, data);
                             pendingDocumentHtml.put(frameId, new StringBuilder(htmlLength));
                             pendingDocumentBody.put(frameId, new StringBuilder(bodyLength));
+                            pendingHtmlNextChunk.put(frameId, 0);
+                            pendingBodyNextChunk.put(frameId, 0);
                             return;
                         }
                         if ("document-chunk".equals(kind)) {
@@ -719,12 +725,18 @@ public final class MainActivity extends Activity {
                             StringBuilder destination = "html".equals(field) ?
                                 pendingDocumentHtml.get(frameId) :
                                 ("bodyHtml".equals(field) ? pendingDocumentBody.get(frameId) : null);
-                            if (destination == null || chunk.isEmpty() || chunk.length() > 131072 ||
+                            Map<String, Integer> nextChunks = "html".equals(field) ?
+                                pendingHtmlNextChunk : ("bodyHtml".equals(field) ? pendingBodyNextChunk : null);
+                            int chunkIndex = data.optInt("index", -1);
+                            int expectedChunk = nextChunks == null ? -1 : nextChunks.getOrDefault(frameId, -1);
+                            if (destination == null || nextChunks == null || chunk.isEmpty() ||
+                                chunk.length() > 131072 || chunkIndex != expectedChunk ||
                                 destination.length() + chunk.length() > 9 * 1024 * 1024) {
-                                lastRejectReason[0] = "invalid_or_oversized_document_chunk";
+                                lastRejectReason[0] = "invalid_or_out_of_order_document_chunk";
                                 return;
                             }
                             destination.append(chunk);
+                            nextChunks.put(frameId, expectedChunk + 1);
                             return;
                         }
                         if ("document-end".equals(kind)) {
@@ -739,8 +751,12 @@ public final class MainActivity extends Activity {
                                 pendingDocumentMetadata.remove(frameId);
                                 pendingDocumentHtml.remove(frameId);
                                 pendingDocumentBody.remove(frameId);
+                                pendingHtmlNextChunk.remove(frameId);
+                                pendingBodyNextChunk.remove(frameId);
                                 return;
                             }
+                            pendingHtmlNextChunk.remove(frameId);
+                            pendingBodyNextChunk.remove(frameId);
                             metadata.put("kind", "document");
                             metadata.put("html", htmlParts.toString());
                             metadata.put("bodyHtml", bodyParts.toString());
